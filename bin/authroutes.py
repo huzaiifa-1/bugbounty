@@ -64,7 +64,8 @@ def main():
                 t.finding("AUTH-MINT", "P2", u, f"status {r[0]} without login: " + "; ".join(strong), "do not use the value; read AUTH-MINT, then ask before any validity check")
             elif weak and r[0] == 200:
                 print(f"look by hand: {u} sets cookie {weak}")
-    print("answers:", dict(n))
+    print("answers:", dict(n)); t.ran("AUTH-MINT", f"{min(len(todo), a.limit)} of {len(todo)} routes, one signed-out GET each, answers {dict(n)}", n)
 
 
-main()
+if __name__ == "__main__":
+    main()

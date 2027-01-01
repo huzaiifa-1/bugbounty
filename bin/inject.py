@@ -8,7 +8,7 @@ Options: -p name (one parameter)  -c sql,ssti (classes)  -H 'Name: v'  --data 'a
 
 How it decides: several plain requests teach it what changes by itself. A probe that should change nothing
 (true) must match them; its broken twin (false) must not. Two different pairs, each repeated, must agree.
-Results: CANDIDATE, clean, blocked (WAF or rate limit: NOT clean), unstable (NOT clean), error (NOT clean).
+Results: CANDIDATE, clean, blocked (WAF or rate limit: NOT clean; the line says which classes were refused and which were still tested), unstable (NOT clean), error (NOT clean).
 Safety: GET only unless --write-ok; no OR, no stacked queries, no writes; skips login, delete, pay and similar paths.
 """
 import argparse, collections, copy, html, json, pathlib, random, re, sys, time
@@ -88,12 +88,16 @@ class Point:
         return r
 
     def ask(self, value=None, **kw):
+        return self.sig(self.open(value, **kw), value)
+
+    def open(self, value=None, **kw):
+        """Like raw(), but a refused or lost probe is never mistaken for an answer."""
         r = self.raw(value, **kw)
         if r is None:
             raise Unstable("network error")
         if r[0] in (406, 429, 503) or (r[0] == 403 and self.base[0] != 403) or re.search(r"Attention Required! \| Cloudflare|Request Rejected|_Incapsula_|captcha-delivery", r[2][:5000]):
             raise Blocked(f"status {r[0]}")
-        return self.sig(r, value)
+        return r
 
     def sig(self, r, value):
         s = r[2]
@@ -143,8 +147,7 @@ def fill(s, p, **k):
 
 
 def run(p, classes, delay):
-    """Yield (class, how it was seen)."""
-    p.learn()
+    """Yield (class, how it was seen). p.learn() must have run."""
     for c in classes:
         got = None
         for label, pairs in PAIRS.get(c, []):
@@ -160,7 +163,7 @@ def run(p, classes, delay):
                 hit = 0
                 for _ in range(2):
                     a, b = random.randint(2000, 9000), random.randint(2000, 9000)
-                    r = p.raw(f"{p.value}{o}{a}*{b}{e}")
+                    r = p.open(f"{p.value}{o}{a}*{b}{e}")
                     hit += bool(r and str(a * b) in r[2] and str(a * b) not in p.text)
                     if not hit:
                         break
@@ -171,7 +174,7 @@ def run(p, classes, delay):
             rx = re.compile(ERRORS[c], re.I | re.S)
             bad = {"sql": ("'", '"', "\\", "?\0", ":zzq9\0"), "ssti": ("${{<%[%'\"}}%\\.", "{{1/0}}", "${1/0}"), "nosql": ("'\"\\;{}",), "xpath": ("']", ")(")}[c]
             for x in bad:
-                rs = [p.raw(p.value + x) for _ in range(2)]
+                rs = [p.open(p.value + x) for _ in range(2)]
                 m = [rx.search(r[2]) for r in rs if r]
                 if len(m) == 2 and all(m) and not rx.search(p.text):
                     got = f"{x!r} gives the server error {m[0][0][:80]!r}, twice; the plain request does not. An error alone is a lead"
@@ -193,12 +196,12 @@ def run(p, classes, delay):
                     break
         if c == "crlf":
             for x in ("\r\nX-Sectest: zzq9", "\nX-Sectest: zzq9", "\u560d\u560aX-Sectest: zzq9"):
-                rs = [p.raw(p.value + x) for _ in range(2)]
+                rs = [p.open(p.value + x) for _ in range(2)]
                 if all(r and r[1].get("X-Sectest") == "zzq9" for r in rs):
                     got = f"{x!r} adds a response header"
                     break
         if c == "reflect":
-            r = p.raw(p.value + "zq9'\"<zq>")
+            r = p.open(p.value + "zq9'\"<zq>")
             if r and "zq9'\"<zq>" in r[2] and "html" in (r[1].get("Content-Type") or "").lower():
                 got = "quotes and angle brackets come back unescaped in HTML. Next: context, CSP and a real browser"
         if c == "sql" and not got and delay:
@@ -267,14 +270,14 @@ def main():
     pts = [p for p in pts if not a.param or p.name == a.param]
     log_f = pathlib.Path(a.scope).resolve().parent / "inject.jsonl"
     if a.resume and log_f.exists():
-        old = {d["where"] for d in map(json.loads, open(log_f)) if d["time"] >= a.resume and d["state"].startswith(("clean", "CANDIDATE", "blocked", "skipped"))}
+        old = {d["where"] for d in map(json.loads, open(log_f)) if d["time"] >= a.resume and d["state"].startswith(("clean", "CANDIDATE", "blocked", "skipped", "error"))}
         pts = [p for p in pts if f"{urlsplit(p.url).netloc}{urlsplit(p.url).path} [{p.name}]" not in old]
     if len(pts) > a.limit:
         print(f"NOTE: {len(pts) - a.limit} of {len(pts)} parameters are over --limit and were NOT tested")
     n = collections.Counter()
     with open(pathlib.Path(a.scope).resolve().parent / "inject.jsonl", "a") as log:
         for p in pts[:a.limit]:
-            where, found = f"{urlsplit(p.url).netloc}{urlsplit(p.url).path} [{p.name}]", []
+            where, found = f"{urlsplit(p.url).netloc}{urlsplit(p.url).path} [{p.name}]", []; shut = {}
             if not t.ok(p.url):
                 state, why = "out of scope", ""
             elif RISKY.search(urlsplit(p.url).path) and not a.write_ok:
@@ -282,19 +285,32 @@ def main():
             else:
                 state, why = "clean", ""
                 try:
-                    for c, how in run(p, a.classes.split(","), a.time):
-                        found.append((c, how))
-                        t.finding(*SEV[c], where, how, "prove the 'valid only if' line of " + SEV[c][0])
+                    p.learn(); cl = a.classes.split(",")
+                    for one in cl:
+                        try:
+                            for c, how in run(p, [one], a.time):
+                                found.append((c, how))
+                                t.finding(*SEV[c], where, how, "prove the 'valid only if' line of " + SEV[c][0])
+                        except Blocked as e:  # a filter refused this kind of probe: leave that kind, go on only if the plain page is still served
+                            shut[one] = str(e)
+                            if "429" in str(e) or "503" in str(e): raise
+                            time.sleep(1); p.ask()
+                    if shut: state, why = "blocked", f"{' '.join(shut)} ({next(iter(shut.values()))}); " + (f"clean: {' '.join(c for c in cl if c not in shut and c not in [f[0] for f in found])}" if len(shut) < len(cl) else "nothing else tested")
                 except Blocked as e:
                     state, why = "blocked", str(e)
                 except Unstable as e:
                     state, why = "unstable", str(e)
+                if state == "clean" and p.base[0] >= 400:
+                    state, why = "error", f"the plain page itself answers {p.base[0]}: NOT clean, find working values first"
+                elif state == "clean" and p.base[0] in (301, 302, 303, 307, 308):
+                    why = f"only a redirect ({p.base[0]}) was compared"
                 if found:
                     state = "CANDIDATE" + (f", then {state}" if state != "clean" else "")
             n[state] += 1
             print(f"{state:10} {where} {p.sent} requests {why} {' '.join(c for c, _ in found)}", flush=True)
-            log.write(json.dumps({"time": time.strftime("%F %T"), "where": where, "state": state, "why": why, "classes": a.classes, "delay": a.time, "requests": p.sent, "found": found}) + "\n")
+            log.write(json.dumps({"time": time.strftime("%F %T"), "where": where, "state": state, "why": why, "blocked": sorted(shut), "classes": a.classes, "delay": a.time, "requests": p.sent, "found": found}) + "\n")
     print("total:", dict(n))
+    t.ran(" ".join(SEV[c][0] for c in a.classes.split(",")), f"{min(len(pts), a.limit)} of {len(pts)} parameters: {dict(n)}", n["clean"] + n["CANDIDATE"])
 
 
 if __name__ == "__main__":

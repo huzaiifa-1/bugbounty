@@ -1,6 +1,6 @@
 # Black-box bug bounty checklist
 
-Built 2026-12-29, updated 2026-12-31 (345 checks in VULNDB.md, chosen per target by `bin/plan.py`). Refresh the CVE section with `bin/intel.py` before each target.
+Built 2026-12-29, updated 2027-01-01 (all checks are in VULNDB.md, chosen per target by `bin/plan.py`). Refresh the CVE section with `bin/intel.py` before each target.
 
 **Marks:** `[ ]` not run · `[x]` run, clean · `[!]` finding · `[-]` not applicable (say why) · `[B]` blocked (say what is missing)
 **Tags:** 🔑 needs 2+ accounts · 📡 needs an OOB callback host · ⚠️ needs the policy to allow it, or your OK first
@@ -19,7 +19,8 @@ Order: phases 0-2 always, then phase 3 (highest value), then the rest as the tec
 - [ ] G4 Excluded bug classes noted, so no time is spent on them
 - [ ] G5 Third-party-hosted assets identified (SaaS, CDN, helpdesk): out unless the policy names them
 - [ ] G6 Test accounts made the way the policy says; two per role, two tenants where the app has tenants
-- [ ] G7 `bin/intel.py` run today
+- [ ] G7 `bin/refresh.sh` run today
+- [ ] G9 `exclude.txt` filled from the policy, accounts the user pre-approved written in TARGET.md, then `bin/status.py gate NAME` says ready
 - [ ] G8 Program changelog, scope updates and disclosed reports read
 
 ## Phase 1: Recon (passive first; pipe every list through `bin/in-scope.py`)
@@ -27,6 +28,7 @@ Order: phases 0-2 always, then phase 3 (highest value), then the rest as the tec
 - [ ] R17 `bin/routes.py targets/NAME`: hot addresses in scripts first; run again on later days to see new features
 - [ ] R18 Export a browser HAR of a full click-through as account A into `private/` (it holds the login: never share it); plan.py and roles.py read it
 - [ ] R0 Run `bin/recon.sh targets/NAME`. It covers R1-R3, R5-R7, R8 (JS only) and HT6, and raises alerts. Do the rest by hand
+- [ ] R0a Read `recon/thirdparty.tsv` and `recon/foreign.all`: outside companies and strangers are not scanned; a stranger's server behind our target's name is a dangling-address lead (DNS-DANGLING)
 - [ ] R1 Subdomains: subfinder, amass passive, crt.sh, chaos; then permutations if wildcard scope
 - [ ] R2 Resolve with dnsx; filter wildcard DNS; record CNAMEs
 - [ ] R3 Live hosts with httpx: status, title, tech, favicon hash, TLS names, redirect target
@@ -52,7 +54,7 @@ Order: phases 0-2 always, then phase 3 (highest value), then the rest as the tec
 - [ ] M5 Fingerprint stack, WAF, CDN, cache and proxy layers, with versions
 - [ ] M6 Match versions to phase 9
 - [ ] M7 Work `recon/params.tsv` from rank 1 down; each row names the tests that fit that parameter. Skip rank 4 unless the endpoint matters
-- [ ] M8 WordPress found? Do the `WP-*` entries. Not found? Mark them all `[-]`
+- [ ] M8 WordPress found? `bin/wprest.py` for open plugin routes, then the `WP-*` entries. Not found? Mark them all `[-]`
 - [ ] M9 Match widgets and services in the JS to the `TECH-*` entries: Intercom and other chat, Cognito, Firebase, Supabase, S3, GraphQL, ServiceNow, Atlassian
 
 ---
@@ -102,7 +104,7 @@ OWASP A07, A04; API2
 
 ## Phase 5: Injection and server-side
 OWASP A05, A08, A10; API7
-**How to run this phase:** `bin/inject.py scope.txt --tsv recon/params.tsv` first, then signed in with `-H`, then JSON bodies with `--json ... --write-ok` on your own account. `blocked`, `unstable` and `skipped` are **not** clean: finish those by hand. A hit is a candidate until its "valid only if" line is proven.
+**How to run this phase:** `bin/inject.py scope.txt --tsv recon/params.tsv` first, then signed in with `-H`, then JSON bodies with `--json ... --write-ok` on your own account. `blocked`, `unstable`, `error` and `skipped` are **not** clean: finish those by hand. A blocked line names the classes that were refused; the others were still tested. A hit is a candidate until its "valid only if" line is proven.
 
 - [ ] IN0 Parameters ranked, tool run, every non-clean result listed in TARGET.md
 - [ ] IN1 SQLi: tool classes first, then by hand ORDER BY and column names, JSON keys, cookies, headers, PDO placeholder (`?%00`). Prove with version or current user only
@@ -146,7 +148,7 @@ OWASP A02, A04
 - [ ] HT4 Cache deception: path delimiters, static extensions, normalization gaps 🔑
 - [ ] HT5 Host header routing, virtual host discovery, HTTP/2 CONNECT
 - [ ] HT6 Subdomain takeover: `bin/takeover.py` (CNAME, NS, MX), then nuclei. Claim only if allowed; serve a harmless file, then release
-- [ ] HT7 Exposed files: .git, .env, backups, actuator, debug, phpinfo, source maps
+- [ ] HT7 Exposed files, `bin/expo.py` (blocked sites are in expo.blocked.txt: not clean): .git, .env, backups, actuator, debug, phpinfo, source maps
 - [ ] HT8 Exposed services: dashboards, CI, registries, databases, dev servers
 - [ ] HT9 Buckets: list, read, write (write test: one uniquely named text file, then delete) ⚠️
 - [ ] HT10 Supply chain: unclaimed internal package names in JS or manifests; never publish a package without written OK
@@ -168,7 +170,7 @@ OWASP A02, A04
 - [ ] AI3 Cross-user or cross-tenant data through RAG, memory or shared chats (LLM02, LLM09, ASI06) 🔑
 - [ ] AI4 Output handling: model output leading to XSS, markdown-image exfiltration, SQL or shell (LLM10)
 - [ ] AI5 Code sandbox escape and network reach (ASI05) ⚠️
-- [ ] AI6 MCP servers: missing auth, any token accepted, SSRF, DNS rebinding (ASI04)
+- [ ] AI6 MCP servers, `bin/mcp.py` first (lists names only): missing auth, any token accepted, SSRF, DNS rebinding (ASI04)
 - [ ] AI7 Hidden context leak (LLM08): only matters if it exposes secrets or access rules
 - [ ] AI7a Signed-out chatbot: widget found, backend in scope, policy allows it ⚠️. Order: AI-INJECT, AI-TOOLSPEC, AI-MARKDOWN, AI-GUESTLOOKUP. At most 3 tries each, stop at real personal data, never flood (LLM06)
 - [ ] AI8 Always show security impact; a jailbreak alone is normally out of scope
@@ -211,6 +213,8 @@ From the CISA KEV catalog dated 2026-12-28 unless marked *. Run `bin/intel.py <t
 | ServiceNow | CVE-2026-138442 |
 | Movable Type / Strapi | CVE-2026-139968, CVE-2026-125615, CVE-2026-144980 / CVE-2023-22894 |
 | LiteLLM / Langflow | CVE-2026-59822, CVE-2026-40217, CVE-2026-42271 / CVE-2026-9198, CVE-2026-0770, CVE-2026-55255 |
+| PaperCut | CVE-2026-160616, CVE-2026-94182; CVE-2026-160618, CVE-2026-160619 (version check only) |
+| Exchange / SAP NetWeaver | CVE-2026-145693 / CVE-2025-42884 |
 | Azure APIM / WSO2 / PingAM | CVE-2026-139934 / CVE-2026-5430 / CVE-2026-133146 |
 | FortiWeb / NetScaler | CVE-2026-142383 / CVE-2026-19490, CVE-2026-88771 (memory-corruption entries: version check only) |
 

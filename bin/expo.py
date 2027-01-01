@@ -21,20 +21,25 @@ if os.environ.get('EXPO_ONLY'): S = {p: S[p] for p in os.environ['EXPO_ONLY'].sp
 done_f = os.environ.get('RESUME_FILE'); done = set(open(done_f).read().split()) if done_f and os.path.exists(done_f) else set()
 t = bb.Target(sys.argv[1]); out = open('expo.jsonl', 'a', buffering=1)
 def host(u):
-    u = u.rstrip('/'); hits = []; lost = 0; ctl = [t.get(f'{u}/{p}', limit=3000) for p in ('zz-none-7391', 'zz/none-7391.json')]
+    u = u.rstrip('/'); hits = []; lost = wall = 0; ctl = [t.get(f'{u}/{p}', limit=3000) for p in ('zz-none-7391', 'zz/none-7391.json')]
     if not any(ctl): return u, 'no answer', hits
     for p, (rx, sev) in S.items():
         r = t.get(f'{u}/{p}', limit=3000)
-        lost += r is None
+        lost += r is None or r[0] == 429; wall += bool(r) and r[0] in bb.BLOCK
         if not r or r[0] != 200 or not re.search(rx, r[2]) or any(c and re.search(rx, c[2]) for c in ctl): continue
         if p not in ('env.js', 'swagger-ui.html', 'swagger-ui/index.html', 'console/login/LoginForm.jsp', 'phpinfo.php', 'info.php', '_profiler/phpinfo', 'server-status', 'server-info', 'graphiql', 'debug/pprof/', 'script', 'telescope/requests', 'elmah.axd', 'trace.axd', 'rails/info/routes') and re.search(r'(?i)<html|<!doctype', r[2][:300]): continue
         hits.append(p); keys = re.findall(r'(?m)^([A-Z][A-Z0-9_]{2,})\s*=', r[2])[:12]
         out.write(json.dumps({'u': f'{u}/{p}', 'sev': sev, 'type': r[1].get('Content-Type', ''), 'names_only': keys, 'sha1': hashlib.sha1(r[2].encode()).hexdigest()}) + '\n')
         if sev != 'P5': t.finding('EXPOSED-FILE', sev, f'{u}/{p}', f'status 200, matches the real format' + (f', names {keys}' if keys else ''), 'open once by hand; do not use any value')
-    if lost > 5: return u, 'cut off', hits  # our line or the site dropped out: not finished
+    if lost > max(1, len(S) // 10): return u, 'cut off', hits  # our line or the site dropped out: not finished
     if done_f: open(done_f, 'a').write(u + '\n')
-    return u, 'ok', hits
+    return u, 'blocked' if all(c is None or c[0] in bb.BLOCK for c in ctl) or wall > len(S) // 2 else 'ok', hits
 L = [u if '://' in u else 'https://' + u for u in bb.lines() if t.ok(u)]
 if done: print(len(done), 'hosts were finished earlier'); L = [u for u in L if u.rstrip('/') not in done]
 with cf.ThreadPoolExecutor(60) as ex: R = list(ex.map(host, L))
-print(f'exposed files: {len(L)} hosts, {len(S)} paths each, {sum(r[1] != "ok" for r in R)} did not answer, {sum(len(r[2]) for r in R)} hits')
+import collections
+c = collections.Counter(r[1] for r in R); hits = sum(len(r[2]) for r in R)
+msg = f'{len(L)} hosts, {len(S)} paths each: {c["ok"]} checked, {c["blocked"]} BLOCKED and {c["cut off"] + c["no answer"]} without an answer (both NOT clean), {hits} hits'
+print('exposed files:', msg)
+if c['blocked']: open('expo.blocked.txt', 'w').write('\n'.join(r[0] for r in R if r[1] == 'blocked') + '\n')
+t.ran('EXPOSED-GIT', msg, c['ok'])

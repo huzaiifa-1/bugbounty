@@ -70,5 +70,31 @@ $V add INJ-SQL P1 http://x/a "error with one quote" > /dev/null; no $V sent 1 x;
 $V proven 1 --times 2 --control "two quotes give no error" --impact "reads the whole database" > /dev/null; $V sent 1 "mailed" > "$W/vd.log"; want '#1 -> sent' "$W/vd.log" verdict-flow
 echo '{"id":"EXPOSED-FILE","rx":"app/\\.env$","why":"lab noise"}' > "$W/les"; mkdir "$W/le"; cp "$W/scope.txt" "$W/le/"; (cd "$W/le" && echo "$H/app" | BB_LESSONS="$W/les" "$OLDPWD/../bin/expo.py" scope.txt) > "$W/le.log"; want 'known noise' "$W/le/findings.jsonl" lesson-kept; grep -q ALERT "$W/le.log" && echo "WRONG lesson still alarms" >> "$W/out.r" || echo "ok lesson-quiet" >> "$W/out.r"
 mkdir "$W/ex"; cp "$W/scope.txt" "$W/ex/"; (cd "$W/ex" && echo "$H/ex" | "$OLDPWD/../bin/expo.py" scope.txt) > "$W/ex.log"; for i in backup.zip backup.tar.gz dump.sql .svn/wc.db _ignition/health-check rails/info/routes; do want "ex/$i\"" "$W/ex/findings.jsonl" "expo-$i"; done; grep -q 'ex/backup.sql' "$W/ex/findings.jsonl" && echo "WRONG expo false alarm" >> "$W/out.r" || echo "ok expo-decoy" >> "$W/out.r"
+../bin/inject.py "$W/scope.txt" -u "$H/v/wafreflect?x=bob" > "$W/wf.log"; want '^CANDIDATE, then blocked.* sql.*reflect$' "$W/wf.log" inject-goes-on-after-block
+../bin/inject.py "$W/scope.txt" -u "$H/s/broken?x=bob" > "$W/wf.log"; want '^error .*answers 500: NOT clean' "$W/wf.log" inject-error-page
+../bin/inject.py "$W/scope.txt" -u "$H/s/wafscript?x=bob" > "$W/wf.log"; want '^blocked .*reflect.*clean: .*orm' "$W/wf.log" inject-sees-blocked-script
+# blocked is not clean, waiting when asked, runs in the plan, MCP, WordPress rights, ownership, gate
+mkdir "$W/au"; cp "$W/scope.txt" "$W/au/"; (cd "$W/au"; export EXPO_ONLY='.env backup.zip'; printf '%s\n' "$H/bl" "$H/ex" | "$OLDPWD/../bin/expo.py" scope.txt) > "$W/au.log"; want '1 checked, 1 BLOCKED' "$W/au.log" expo-blocked; want '/bl$' "$W/au/expo.blocked.txt" expo-blocked-list
+echo "$H/bl" | ../bin/modern.py "$W/au/scope.txt" > "$W/au.log"; want 'blocked, NOT clean' "$W/au.log" modern-blocked; echo "$H/bl/" | ../bin/sri.py "$W/au/scope.txt" > "$W/au.log"; want '1 blocked' "$W/au.log" sri-blocked
+python3 - "$W/au/scope.txt" > "$W/au.log" <<'P'
+import sys, time; sys.path.insert(0, "../bin"); import bb
+t = bb.Target(sys.argv[1]); a = t.get("http://127.0.0.1:5099/slow429"); s = time.time(); b = t.get("http://127.0.0.1:5099/slow429"); print(a[0], b[0], "waited" if 1.5 < time.time() - s < 4 else "did not wait", t.stat["slowed"])
+P
+want '^429 200 waited 1$' "$W/au.log" backoff
+../bin/plan.py "$W/au" --accounts 0 > "$W/au.log"; want '\[~\] \*\*EXPOSED-GIT.*1 BLOCKED' "$W/au/PLAN.md" plan-auto; ../bin/plan.py "$W/au" mark EXPOSED-GIT x "read by hand" > /dev/null; want '\[x\] \*\*EXPOSED-GIT' "$W/au/PLAN.md" plan-auto-judged
+mkdir "$W/mc"; cp "$W/scope.txt" "$W/mc/"; printf '%s\n' "$H/mcpv" "$H/mcps" | ../bin/mcp.py "$W/mc/scope.txt" > "$W/mc.log"; want 'mcpv: OPEN: 1 entries; PASSES ON' "$W/mc.log" mcp-open; want 'mcps: login needed .401.; callback list is fixed' "$W/mc.log" mcp-closed; [ "$(grep -c . "$W/mc/findings.jsonl")" = 2 ] && echo "ok mcp-only-two" >> "$W/out.r" || echo "WRONG mcp: $(cat "$W/mc/findings.jsonl")" >> "$W/out.r"
+echo "$H/wpv" | ../bin/wprest.py "$W/mc/scope.txt" > "$W/wp.log"; want 'OPEN-WRITE GET,POST .*/shop/v1/open' "$W/wp.log" wprest-open; want '2 from plugins, 2 asked, 1 open for writing, 0 without' "$W/wp.log" wprest-count
+mkdir -p "$W/gr/recon"; printf '%s\n' '*.corp.example' 'named.corp.example' > "$W/gr/scope.txt"; cat > "$W/gr/recon/dns.jsonl" <<'P'
+{"host":"a.corp.example","a":["203.0.113.1"]}
+{"host":"b.corp.example","a":["203.0.113.1"]}
+{"host":"saas.corp.example","a":["203.0.113.2"],"cname":["x.vendor.example"]}
+{"host":"named.corp.example","a":["203.0.113.3"],"cname":["x.vendor.example"]}
+{"host":"lost.corp.example","a":["203.0.113.4"]}
+P
+(cd "$W/gr/recon"; "$OLDPWD/../bin/group.py" ../scope.txt < dns.jsonl) > "$W/gr.log"; want '^saas' "$W/gr/recon/thirdparty.tsv" group-aside; want '^named' "$W/gr/recon/active.txt" group-named-kept; python3 -c 'import json,sys; g=json.load(open(sys.argv[1])); print("same" if g["a.corp.example"]==g["b.corp.example"]!=g["lost.corp.example"] else "no")' "$W/gr/recon/groups.json" > "$W/gr.log"; want '^same$' "$W/gr.log" group-server
+printf '%s\n' '{"n":"a.corp.example","ip":"203.0.113.1","names":["*.corp.example"]}' '{"n":"b.corp.example","ip":"203.0.113.1","names":["x.cloudfront.net"]}' '{"n":"lost.corp.example","ip":"203.0.113.4","names":["shop.stranger.example"]}' '{"n":"saas.corp.example","ip":"1","err":"x"}' '{"n":"named.corp.example","ip":"1","err":"x"}' > "$W/gr/recon/certs.jsonl"
+../bin/foreign.py "$W/gr/recon" corp.example 'corp\.example' dns.jsonl > "$W/gr.log"; want '^FOREIGN lost' "$W/gr.log" foreign-found; [ "$(cut -f1 "$W/gr/recon/foreign.tsv")" = lost.corp.example ] && echo "ok foreign-only-one" >> "$W/out.r" || echo "WRONG foreign: $(cat "$W/gr/recon/foreign.tsv")" >> "$W/out.r"
+../bin/status.py gate "$W/gr" > "$W/gr.log" && echo "WRONG gate let an empty target pass" >> "$W/out.r" || echo "ok gate-stops" >> "$W/out.r"
+{ sed 's/^- Automation allowed (yes\/no):.*/- Automation allowed (yes\/no): yes/; s/^- Rate limit:.*/- Rate limit: 5/; s/^- Excluded bug classes:.*/- Excluded bug classes: none/' ../TARGET_TEMPLATE.md; } > "$W/gr/TARGET.md"; head -c 900 ../README.md > "$W/gr/policy.txt"; echo '# nothing excluded' > "$W/gr/exclude.txt"; ../bin/status.py gate "$W/gr" > "$W/gr.log"; want '^ready' "$W/gr.log" gate-ready
 if apk/test.py > "$W/apk.log"; then echo "ok apk-patterns" >> "$W/out.apk"; else echo "WRONG $(tr '\n' '|' < "$W/apk.log")" >> "$W/out.apk"; fi
 grep -h WRONG "$W"/out.*; echo "$(cat "$W"/out.* | grep -c '^ok') ok, $(cat "$W"/out.* | grep -c WRONG) wrong"; ! grep -q WRONG "$W"/out.*

@@ -70,8 +70,7 @@ def page(t, url, names):
             if len(found) > 25:
                 return "unstable", {}
         for n in list(found):  # must repeat alone, and an unknown name must not do the same
-            b, odd = hit([n])
-            if not (b or odd) or hit(dud(1))[1]:
+            if not all(any(hit([n])) and not hit(dud(1))[1] for _ in range(4)):  # four times: a page that fails at random passes one check easily
                 del found[n]
     except PermissionError:
         return "blocked", found

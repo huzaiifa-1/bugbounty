@@ -52,7 +52,7 @@ def main():
             return "cut off"
         if rf:
             open(rf, "a").write(u + "\n")
-        return "ok"
+        return "blocked, NOT clean" if all(c is None or c[0] in bb.BLOCK for c in ctl) else "ok"
 
     def server(us):
         for u in us:
@@ -60,7 +60,7 @@ def main():
     with cf.ThreadPoolExecutor(40) as ex:
         for j in [ex.submit(server, us) for us in g.values()]:
             j.result()
-    print("total:", len(urls), "hosts", dict(n))
+    print("total:", len(urls), "hosts", dict(n)); t.ran("CLI-CORS INJ-HOST EXPOSED-GIT", f"{len(urls)} hosts {dict(n)}", n["ok"])
 
 
 if __name__ == "__main__":

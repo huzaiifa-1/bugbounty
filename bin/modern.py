@@ -26,11 +26,12 @@ def main():
     for u in urls: g[bb.group(urlsplit(u).hostname)].append(u)
 
     def one(u):
-        m = "zq" + "".join(random.choices("abcdefgh", k=8)); lost = 0; home = t.get(u + "/", limit=400_000)
+        m = "zq" + "".join(random.choices("abcdefgh", k=8)); lost = 0; shut = False; home = t.get(u + "/", limit=400_000)
         if not home: return "no answer"
         for _ in range(2):  # follow at most two in-scope redirects
             to = home[1].get("Location") if home[0] in (301, 302, 303, 307, 308) else None
             if to and t.ok(to := urljoin(u + "/", to)): home = t.get(to, limit=400_000) or home
+        if home[0] in bb.BLOCK: shut = True
         body, ck = home[2], " ".join(home[1].get_all("Set-Cookie") or [])
         seen = {k for k, rx in CLUE.items() if re.search(rx, body)} | {k for k, c in COOKIE.items() if c in ck}
         # 1 storage: does the address let us choose the content type?
@@ -64,13 +65,13 @@ def main():
         for k in sorted(seen): sig.write(f"{k}\t{u}\n")
         if lost > 1: return "cut off"
         if rf: open(rf, "a").write(u + "\n")
-        return "ok"
+        return "blocked, NOT clean" if shut else "ok"
 
     def server(us):
         for u in us: n[one(u)] += 1
     with cf.ThreadPoolExecutor(30) as ex:
         for j in [ex.submit(server, us) for us in g.values()]: j.result()
-    print("total:", len(urls), "sites", dict(n))
+    print("total:", len(urls), "sites", dict(n)); t.ran("UP-CTYPE FW-NGINX CACHE-VERCEL OAUTH-DCR", f"{len(urls)} sites {dict(n)}", n["ok"])
 
 
 if __name__ == "__main__":

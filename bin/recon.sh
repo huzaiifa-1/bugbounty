@@ -5,6 +5,7 @@ set -uo pipefail
 T=$(realpath "${1:?usage: recon.sh targets/NAME}"); BIN=$(dirname "$(realpath "$0")"); S=$T/scope.txt; O=$T/recon
 grep -qi '^- Automation allowed (yes/no): *yes' "$T/TARGET.md" || { echo "TARGET.md does not say automation is allowed; stopping"; exit 1; }
 [ -s "$S" ] || { echo "no scope.txt"; exit 1; }
+"$BIN/status.py" gate "$T" || exit 1
 mkdir -p "$O/js"; cd "$O"; export BB_RPS=${BB_RPS:-5}
 H=(); [ -f "$T/headers.txt" ] && while IFS= read -r l; do [ -n "$l" ] && H+=(-H "$l"); done < "$T/headers.txt"
 scope() { "$BIN/in-scope.py" "$S" 2>>dropped.txt | sort -u; }
@@ -32,13 +33,24 @@ cat subs.raw fixed.txt | scope > subs.txt
 step "$(wc -l < subs.txt) subdomains, $(cat wayback.txt gau.txt | wc -l) archived URLs"
 
 step "takeover check"; "$BIN/takeover.py" "$S" < subs.txt
+step "who runs each server (names and certificates, no web request yet)"
+dnsx -l subs.txt -a -cname -resp -json -silent -duc -t 30 -rl 100 < /dev/null > dns.jsonl 2>/dev/null
+if [ -s dns.jsonl ]; then
+  "$BIN/group.py" "$S" < dns.jsonl; export BB_GROUPS=$O/groups.json; : > foreign.all
+  OWN=$(cat "$T/own.txt" 2>/dev/null || cat roots.txt fixed.txt | sed 's/[.]/\\./g' | paste -sd'|')
+  while read -r r; do timeout 900 "$BIN/foreign.py" "$O" "$r" "$OWN" dns.jsonl > foreign.log 2>&1 || echo "WARNING: ownership check failed for $r, see recon/foreign.log"; cat foreign.tsv >> foreign.all 2>/dev/null; done < roots.txt
+  cut -f1 foreign.all | grep -vxFf <(cat fixed.txt "$T/keep.txt" 2>/dev/null) > foreign.txt
+  grep -vxFf foreign.txt active.txt > scan.txt
+  step "$(wc -l < scan.txt) names to scan. SET ASIDE, NOT tested: $(wc -l < thirdparty.tsv) hosted elsewhere (thirdparty.tsv), $(wc -l < foreign.txt) on a stranger's server (foreign.all: possible dangling address). Put a name in keep.txt if the policy covers it"
+else cp subs.txt scan.txt; echo "WARNING: no name could be resolved here; ownership is NOT checked"; fi
 step "live hosts"
-probe() { httpx -l subs.txt -silent -rl 50 -sc -title -td -json -duc "${H[@]}" < /dev/null > live.jsonl 2>/dev/null; }
-probe; [ -s subs.txt ] && [ ! -s live.jsonl ] && { sleep 10; probe; }
-[ -s subs.txt ] && [ ! -s live.jsonl ] && echo "WARNING: no live host found, twice. The steps below have nothing to test: this is NOT a clean result"
+probe() { httpx -l scan.txt -silent -rl 50 -sc -title -td -json -duc "${H[@]}" < /dev/null > live.jsonl 2>/dev/null; }
+probe; [ -s scan.txt ] && [ ! -s live.jsonl ] && { sleep 10; probe; }
+[ -s scan.txt ] && [ ! -s live.jsonl ] && echo "WARNING: no live host found, twice. The steps below have nothing to test: this is NOT a clean result"
 jq -r .url live.jsonl | scope > live.txt; step "$(wc -l < live.txt) live"
 step "versions against exploited flaws"; "$BIN/cvematch.py" "$T" | head -60
 step "WordPress"; "$BIN/wp.py" "$S" < live.txt
+jq -r 'select((.tech//[])|tostring|test("WordPress"))|.url' live.jsonl | timeout 1200 "$BIN/wprest.py" "$S"
 step "outside scripts"; "$BIN/sri.py" "$S" < live.txt
 step "crawl"
 [ -s live.txt ] && timeout 3600 katana -list live.txt -fs fqdn "${NO[@]}" -d 3 -jc -fx -jsonl -or -ob -silent -duc -rl "$BB_RPS" -c 5 -p 2 "${H[@]}" < /dev/null > katana.jsonl 2>/dev/null
@@ -53,9 +65,11 @@ step "all JavaScript, secrets in it, and token routes that need no login"
 "$BIN/jsgrab.py" "$T" live.txt js.txt > jsgrab.log 2>&1; tail -1 jsgrab.log
 [ -s jsall/index.tsv ] && { NU_SECS=${NU_SECS:-900} "$BIN/jssecrets.sh" jsall > jssecrets.log 2>&1; tail -3 jssecrets.log; "$BIN/authroutes.py" "$S" jsall --limit 500; }
 step "newer mistakes that scanners miss"; "$BIN/modern.py" "$S" < live.txt
+grep -P '^mcp\t' signals.auto.txt 2>/dev/null | cut -f2 | sort -u | "$BIN/mcp.py" "$S"
+step "exposed files and debug pages"; "$BIN/expo.py" "$S" < live.txt
 step "known takeovers and exposures (nuclei)"
 grep -vFf <(sed 's#.*#//&#' pathdeny.txt) live.txt > nuclei-in.txt
-[ -s nuclei-in.txt ] && nuclei -dr -l nuclei-in.txt -t http/takeovers -t http/exposures/configs -t http/exposures/backups -etags dos,fuzz,intrusive -s medium,high,critical -rl "$BB_RPS" -silent -nc -duc "${H[@]}" < /dev/null > nuclei.txt 2>/dev/null
+[ -s nuclei-in.txt ] && nuclei -dr -l nuclei-in.txt -t http/takeovers -t http/exposures/configs -etags dos,fuzz,intrusive -s medium,high,critical -rl "$BB_RPS" -silent -nc -duc "${H[@]}" < /dev/null > nuclei.txt 2>/dev/null
 [ -s nuclei.txt ] && { cat nuclei.txt; notify-send -u critical "nuclei: $(wc -l < nuclei.txt) hits" "$(head -3 nuclei.txt)" 2>/dev/null; }
 step "addresses in scripts"; "$BIN/routes.py" "$T" | tee routes.log | head -1
 step "test plan"; "$BIN/plan.py" "$T" next 0

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Group hosts that share a server, and set third-party-hosted names aside. Usage: group.py scope.txt < dnsx.jsonl (run inside recon/)
+A name written out in scope.txt (no "*") or in keep.txt is never set aside.
 Writes groups.json {host: group}, active.txt, thirdparty.tsv, shards/N.txt. All hosts of one group land in one shard."""
 import sys, json, re, os, collections, bb
 INFRA = re.compile(r'(akamai|akadns|edgekey|edgesuite|cloudfront\.net|amazonaws\.com|awsglobalaccelerator|azure|windows\.net|trafficmanager|cloudapp|fastly|cloudflare|googlehosted|googleusercontent|run\.app|appspot|imperva|incapdns|myracloud|link11|gcdn|plusserver)')
@@ -7,6 +8,7 @@ CUST = re.compile(r'(^|[.-])(homepage\w*|webhosting|hosting|customers?|kunden?|k
 t = bb.Target(sys.argv[1]); K = int(os.environ.get('SHARDS', '5'))
 ROOTS = [r[1].removeprefix('*.') for r in t.allow if r[1]]; F = t.dir / 'own.txt'  # own.txt: one pattern for the company's own domains; otherwise the scope roots
 OWN = re.compile(F.read_text().strip() if F.exists() else r'(^|\.)(' + '|'.join(map(re.escape, ROOTS)) + ')$')
+K2 = t.dir / 'keep.txt'; KEEP = {r[1] for r in t.allow if r[1] and not r[1].startswith('*')} | (set(K2.read_text().split()) if K2.exists() else set())
 par = {}
 def find(x):
     par.setdefault(x, x)
@@ -21,8 +23,9 @@ for l in sys.stdin:
     ips, cn = d.get('a') or [], [c.lower().rstrip('.') for c in d.get('cname') or []]
     if not ips: continue
     if any(re.match(r'(10|127|0|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.', i) for i in ips): third.append((h, 'private address', ips[0])); continue
-    if cn and not (OWN.search(cn[-1]) or INFRA.search(cn[-1])): third.append((h, 'hosted elsewhere', cn[-1])); continue
-    if CUST.search(next((h[:-len(r) - 1] for r in ROOTS if h.endswith('.' + r)), h)): third.append((h, 'may be a customer system', (cn or ips)[-1])); continue
+    if h in KEEP: pass
+    elif cn and not (OWN.search(cn[-1]) or INFRA.search(cn[-1])): third.append((h, 'hosted elsewhere', cn[-1])); continue
+    elif CUST.search(next((h[:-len(r) - 1] for r in ROOTS if h.endswith('.' + r)), h)): third.append((h, 'may be a customer system', (cn or ips)[-1])); continue
     act.append(h)
     for i in ips: par[find('ip:' + i)] = find('h:' + h)
 g = {h: find('h:' + h) for h in act}; n = {r: f'g{i}' for i, r in enumerate(dict.fromkeys(g.values()))}

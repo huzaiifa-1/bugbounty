@@ -34,3 +34,6 @@ General rules only: no program names here. Results by program are in `HISTORY.md
 9. `Allow` in the reply to an OPTIONS request shows WordPress API rights without creating anything: `bin/wprest.py`.
 10. A listed client registration address is no finding. Ask `/authorize` with a made-up client and callback first: a strict callback list ends the lead without registering anything.
 11. A version in a script is a lead only. Check how the site is served: a framework exported as static files has no server side to attack.
+12. Check who runs a server (address, certificate) before the first scan, not after.
+13. A tool that gets an error page or a refusal must say so. Count blocked sites apart from clean ones, and test the tool with a page known to be vulnerable.
+14. Mark each check when it is done. A plan that is never marked hides what was missed.

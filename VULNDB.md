@@ -67,7 +67,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### WP-PLUGIN: Plugin or theme with a known CVE
 **REPORT** · P1-P4 (CVE) · run when: WordPress
-- Steps: Get slug and version (wp.py, readme.txt, wpscan), read the advisory, run a harmless proof.
+- Steps: bin/wprest.py shows plugin routes a visitor may write to, without writing. Get slug and version (wp.py, readme.txt, wpscan), read the advisory, run a harmless proof.
 - Valid only if: the vulnerable code path is shown to work
 - False positive: Version match only; fix backported; needs admin.
 
@@ -1395,7 +1395,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### EXPOSED-GIT: .git, .env, backups public
 **REPORT** · P1-P3 (VRT) · run when: always
-- Steps: Check the content pattern, not just status 200.
+- Steps: bin/expo.py asks for about 60 paths and two made-up ones per site, and checks the content, not just status 200. Sites in expo.blocked.txt were refused: not clean.
 - Valid only if: source or secrets readable
 - False positive: Catch-all page answers 200 to everything.
 
@@ -1475,7 +1475,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### SRI-DEADPKG: CDN script from an npm package nobody owns
 **REPORT** · P2 (est) · run when: unpkg, jsdelivr
-- Steps: sri.py.
+- Steps: bin/sri.py lists npm packages loaded from a CDN that do not exist. Check npm does not block the name; never publish it without written OK.
 - Valid only if: name can be registered
 - False positive: npm blocks or reserves the name.
 
@@ -1629,7 +1629,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### MCP-AUTH: MCP server without login or accepts any token
 **REPORT** · P1-P3 (est) · run when: mcp found
-- Steps: Initialize and list tools signed out; token for other audience; call one read-only tool on own data.
+- Steps: bin/mcp.py lists the tools signed out (names only). Then: token for another audience; one read-only tool on own data, after asking.
 - Valid only if: Private tool works without right token
 - False positive: Public docs server
 

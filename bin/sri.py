@@ -49,12 +49,12 @@ def main():
         sys.exit(__doc__)
     t = bb.Target(sys.argv[1])
     urls = [u if "://" in u else "https://" + u for u in bb.lines() if t.ok(u)]
-    hosts, pkgs, bare = {}, {}, {}
+    hosts, pkgs, bare, lost = {}, {}, {}, []
 
     def page(u):
         r = t.get(u)
-        if not r:
-            return
+        if not r or r[0] in bb.BLOCK:
+            lost.append(u); return
         p = Tags()
         p.feed(r[2])
         for src, has in p.found:
@@ -80,7 +80,8 @@ def main():
                 t.finding("SRI-DEADPKG", "P2", u, f"loads {full}; npm package {n} does not exist", "check npm does not block the name; do not publish it without the program's OK")
     for site, hs in bare.items():
         t.finding("SRI-MISSING", "P5", site, f"no integrity= on scripts/styles from: {', '.join(sorted(hs))[:300]}", "do not report alone")
-    print(f"sri: {len(urls)} pages, {len(hosts)} outside hosts checked")
+    msg = f"{len(urls)} pages, {len(lost)} blocked or without an answer (NOT clean), {len(hosts)} outside hosts checked"
+    print("sri:", msg); t.ran("SRI-DEADHOST SRI-DEADPKG", msg, len(urls) > len(lost))
 
 
 def dead(host):

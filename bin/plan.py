@@ -99,6 +99,16 @@ def build(T, acc):
     return sig, rows, skip
 
 
+def auto(T):
+    """{check: last tool run} from runs.jsonl, written by our tools themselves."""
+    f = T / "runs.jsonl"; out = {}
+    for l in f.read_text().splitlines() if f.exists() else []:
+        try: d = json.loads(l)
+        except ValueError: continue
+        for i in d["ids"] if d.get("ok") else []: out[i] = f"{d['tool']} {d['time'][:10]}: {d['note'][:160]}"
+    return out
+
+
 def main():
     if len(sys.argv) < 2 or not (T := pathlib.Path(sys.argv[1]).resolve()).is_dir():
         sys.exit(__doc__)
@@ -111,21 +121,21 @@ def main():
     if "--accounts" in a:
         st["accounts"] = int(a[a.index("--accounts") + 1])
     sf.write_text(json.dumps(st, indent=1))
-    sig, rows, skip = build(T, st["accounts"]); M = st["marks"]
+    sig, rows, skip = build(T, st["accounts"]); M = st["marks"]; G = auto(T)
     n = int(a[1]) if a[:1] == ["next"] and len(a) > 1 else 15
-    todo = [r for r in rows if r["id"] not in M and not r["wait"]]; wait = [r for r in rows if r["id"] not in M and r["wait"]]
+    todo = sorted((r for r in rows if r["id"] not in M and not r["wait"]), key=lambda r: r["id"] in G); wait = [r for r in rows if r["id"] not in M and r["wait"]]
     out = [f"# Test plan for {T.name}", "", "Made by `bin/plan.py`; change marks with `plan.py ... mark`, not by hand. Order = possible reward, how specific the clue is, and our own results.", "",
-           f"**{len(rows)} checks fit this target** · {sum(r['id'] in M for r in rows)} done · {len(todo)} open now · {len(wait)} waiting for another account · left out: " + ", ".join(f"{v} {k}" for k, v in skip.items()), "",
+           f"**{len(rows)} checks fit this target** · {sum(r['id'] in M for r in rows)} done · {len(todo)} open now, {sum(r['id'] in G for r in todo)} of them already run by a tool and waiting for a judgement (~) · {len(wait)} waiting for another account · left out: " + ", ".join(f"{v} {k}" for k, v in skip.items()), "",
            "**Seen:** " + (", ".join(f"{k} ({v})" for k, v in sorted(sig.items())) or "nothing yet: run recon, or add words to signals.txt")]
     for code, title, need in ORDER:
         for lab, deep in (("likely high or critical", 1), ("likely low or medium", 0)):
             part = [r for r in rows if r["acc"] == need and (min(map(int, re.findall(r"P(\d)", r["sev"]))) <= 2) == bool(deep)]
             if part:
-                out += ["", f"## {code}{'1' if deep else '2'} {title}, {lab}"] + [f"- [{M[r['id']][0] if r['id'] in M else ' '}] **{r['id']}** {r['sev']} {r['name']} · {r['why']}" + (f" · {M[r['id']][1]}" if r["id"] in M else "") for r in part]
+                out += ["", f"## {code}{'1' if deep else '2'} {title}, {lab}"] + [f"- [{M[r['id']][0] if r['id'] in M else '~' if r['id'] in G else ' '}] **{r['id']}** {r['sev']} {r['name']} · {r['why']}" + (f" · {M[r['id']][1]}" if r["id"] in M else f" · {G[r['id']]}" if r["id"] in G else "") for r in part]
     (T / "PLAN.md").write_text("\n".join(out) + "\n")
     print(out[4].replace("*", "")); print("seen:", " ".join(sorted(sig)))
     for r in todo[:n]:
-        print(f"\n{r['id']} [{r['sev']}] {r['name']}  (because: {r['why']})\n  do:    {r['steps']}\n  valid: {r['valid_if']}\n  not:   {r['false_if']}")
+        print(f"\n{r['id']} [{r['sev']}] {r['name']}  (because: {r['why']})\n  do:    {r['steps']}\n  valid: {r['valid_if']}\n  not:   {r['false_if']}" + (f"\n  tool:  {G[r['id']]}" if r["id"] in G else ""))
 
 
 if __name__ == "__main__":

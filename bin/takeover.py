@@ -191,6 +191,7 @@ def main():
     registrable("example.com")  # load the list once, before the threads start
     with ThreadPoolExecutor(25) as ex:
         res = [r for r in ex.map(one, hosts) if r]
+    t.ran("DNS-TAKEOVER DNS-DANGLING", f"{len(hosts)} names", hosts)
     print(f"takeover: {len(hosts)} in-scope hosts, {sum(r[0] == 'P3' for r in res)} candidates, {sum(r[0] == 'P5' for r in res)} dead but not claimable/unknown")
 
 

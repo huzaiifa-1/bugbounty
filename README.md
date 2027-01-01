@@ -18,6 +18,8 @@ Claude Code itself: https://code.claude.com/docs (sign in with your own account)
 | `CHECKLIST.md`, `vulndb.jsonl` (readable: `VULNDB.md`) | Order of testing; every check with steps, proof and false alarms |
 | `LESSONS.md`, `FALSE-POSITIVES.md` | What was paid or refused, and what fools us |
 | `bin/` | Tools. Each explains itself in its first lines |
+| `bin/status.py` | Where every target stands; `gate NAME` checks that all is ready before the first request |
+| `bin/recon.sh` | The normal recon. Very large or sensitive programs: `night.sh`, then `deep.sh` and `final.sh` (many servers), `total.sh` (one limit for all), `overnight.sh` and `calm.sh` (fragile sites). `early.sh`, `rest.sh`, `final2.sh` only finish a scan that was cut off |
 | `lab/` | Practice site that proves the tools still work |
 | `noauth-kit/` | The original no-login kit, already merged |
 | `setup/` | Installer and Claude's memory notes |

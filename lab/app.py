@@ -37,6 +37,9 @@ R = {
     "s/quote500": lambda: ("error", 500) if re.search(r"['\"]", A("x")) else "<p>fine</p>",
     "s/random": lambda: f"<p>{' '.join(random.choice('red blue green black white pink'.split()) for _ in range(random.randint(5, 9)))} {random.random()}</p>",
     "s/flaky": lambda: ("oops", 500) if random.random() < .3 else "<p>fine</p>",
+    "v/wafreflect": lambda: abort(403) if " and " in A("x").lower() else f"<p>You searched {A('x')}</p>",
+    "s/broken": lambda: ("<p>broken</p>", 500),
+    "s/wafscript": lambda: abort(403) if "<" in A("x") else f"<p>You searched {html.escape(A('x'))}</p>",
     "s/waf": lambda: abort(403) if re.search(r"['\"<{$]| and ", A("x"), re.I) else "<p>fine</p>",
     "s/search": lambda: "<p>" + str(sum(len(w) for w in A("x").split())) + " results for your words</p>",
     "s/slow": lambda: (time.sleep(random.random() * .3), "<p>fine</p>")[1],
@@ -99,6 +102,49 @@ def page_mv():
 @app.route("/ms/")
 def page_ms():
     return PAGE["ms"]
+
+
+@app.route("/bl/", defaults={"p": ""})
+@app.route("/bl/<path:p>")
+def walled(p): return "denied", 403
+
+
+HITS = {}
+
+
+@app.route("/slow429")
+def slow429():
+    HITS["n"] = HITS.get("n", 0) + 1
+    return ("wait", 429, {"Retry-After": "2"}) if HITS["n"] == 1 else "fine"
+
+
+@app.route("/mcpv/mcp", methods=["POST"])
+def mcpv():
+    m = request.get_json(); R = {"initialize": {"protocolVersion": "2025-06-18", "serverInfo": {"name": "x"}}, "tools/list": {"tools": [{"name": "read_ticket"}]}}
+    if m["method"] == "tools/call": os._exit(9)  # the checker must never call a tool
+    return Response("event: message\ndata: " + json.dumps({"jsonrpc": "2.0", "id": m.get("id"), "result": R.get(m["method"], {})}) + "\n\n", mimetype="text/event-stream", headers={"Mcp-Session-Id": "s1"})
+
+
+@app.route("/mcps/mcp", methods=["POST"])
+def mcps(): return "", 401, {"WWW-Authenticate": "Bearer"}
+
+
+@app.route("/<any(mcpv,mcps):k>/.well-known/oauth-authorization-server")
+def mcpmeta(k): return {"issuer": "x", "authorization_endpoint": f"http://127.0.0.1:5099/{k}/authorize", "registration_endpoint": f"http://127.0.0.1:5099/{k}/register"}
+
+
+@app.route("/<any(mcpv,mcps):k>/authorize")
+def mcpaz(k): return ("", 302, {"Location": "https://login.example.net/authorize"}) if k == "mcpv" else ({"error": "redirect_uri is not permitted"}, 400)
+
+
+@app.route("/wpv/wp-json/")
+def wpidx(): return {"routes": {"/shop/v1/open": {"endpoints": [{"args": {"id": {}}}]}, "/shop/v1/shut/(?P<id>[\\d]+)": {"endpoints": []}, "/wp/v2/posts": {}}}
+
+
+@app.route("/wpv/wp-json/shop/v1/<path:p>", methods=["OPTIONS", "POST", "DELETE"], provide_automatic_options=False)
+def wproute(p):
+    if request.method != "OPTIONS": os._exit(9)  # the checker must never write
+    return "", 200, {"Allow": "GET, POST" if p == "open" else "GET"}
 
 
 @app.route("/")

@@ -71,7 +71,8 @@ def main():
         if v.startswith(("CANDIDATE", "PUBLIC-MARKER")):
             print(v, s, u[:200])
             if v[0] == "P" or "marker" in v: t.finding("AC-IDOR", "P2", u.split("?")[0], v, "repeat by hand twice with our own second account; is the data private?")
-    n = collections.Counter(v.split(" for ")[0] for _, v, _ in res); print("total:", dict(n), "| not sent:", dict(out), "| writes to test by hand:", len(writes), "| over the limit, NOT tested:", left)
+    n = collections.Counter(v.split(" for ")[0] for _, v, _ in res); t.ran("AC-IDOR", f"{len(res)} GET requests as {len(roles) - 1} other roles: {dict(n)}; {len(writes)} writes by hand, {left} over the limit", res)
+    print("total:", dict(n), "| not sent:", dict(out), "| writes to test by hand:", len(writes), "| over the limit, NOT tested:", left)
 
 
 if __name__ == "__main__":

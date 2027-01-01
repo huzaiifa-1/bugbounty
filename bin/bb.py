@@ -1,10 +1,11 @@
 """Shared helpers: scope check, polite HTTP, findings and alerts."""
-import datetime, ipaddress, json, os, pathlib, posixpath, re, shutil, ssl, subprocess, sys
+import collections, datetime, email.utils, ipaddress, json, os, pathlib, posixpath, re, shutil, ssl, subprocess, sys
 import threading, time, urllib.error, urllib.request
 from urllib.parse import unquote, urlsplit
 
 RPS = float(os.environ.get("BB_RPS", "5"))  # per host; lower it if the policy says so
 # BB_GROUPS: optional JSON file {host: group}. Hosts in one group (same server) then share one limit.
+BLOCK = (403, 406, 429, 503)  # a made-up address answered like this tells nothing: firewall, limit or a closed site
 GROUPS = json.load(open(os.environ["BB_GROUPS"])) if os.environ.get("BB_GROUPS") else {}
 
 _L = pathlib.Path(os.environ.get("BB_LESSONS") or pathlib.Path(__file__).resolve().parent.parent / "lessons.jsonl")
@@ -64,12 +65,15 @@ class Target:
         lines = hdr.read_text().splitlines() if hdr.exists() else []
         self.headers = {k.strip(): v.strip() for k, _, v in (l.partition(":") for l in lines) if v}
         self._next, self._lock = {}, threading.Lock()
+        self.stat = collections.Counter()  # answers by status, "none" for no answer, "slowed" for pauses a server asked for
         self._seen = set()
         self.findings = self.dir / "findings.jsonl"
         if self.findings.exists():
-            for l in self.findings.read_text().splitlines():
-                f = json.loads(l)
-                self._seen.add((f["id"], f["asset"]))
+            for n, l in enumerate(self.findings.read_text().splitlines(), 1):
+                try:
+                    f = json.loads(l); self._seen.add((f["id"], f["asset"]))
+                except (ValueError, KeyError):
+                    print(f"NOTE: {self.findings.name} line {n} is damaged and was ignored", file=sys.stderr) if l.strip() else None
 
     def ok(self, s):
         try:
@@ -79,8 +83,9 @@ class Target:
         return bool(host) and any(_match(r, host, path) for r in self.allow) \
             and not any(_match(r, host, path) for r in self.deny)
 
-    def get(self, url, data=None, headers=None, limit=2_000_000):
-        """Return (status, headers, text), or None on a network error. Redirects are not followed."""
+    def get(self, url, data=None, headers=None, limit=2_000_000, method=None):
+        """Return (status, headers, text), or None on a network error. Redirects are not followed.
+        After a 429, or a 503 that names a waiting time, the whole server is left alone for that long (at most 60 s)."""
         if not self.ok(url):
             raise PermissionError(f"out of scope: {url}")
         host = split(url)[0]
@@ -90,17 +95,33 @@ class Target:
             self._next[g] = at + 1 / RPS
         time.sleep(max(0, at - time.monotonic()))
         h = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)", **self.headers, **(headers or {})}
-        req = urllib.request.Request(url, data=data, headers=h)
+        req = urllib.request.Request(url, data=data, headers=h, method=method)
         try:
             r = _opener.open(req, timeout=12)
         except urllib.error.HTTPError as e:
             r = e
         except Exception:
+            self.stat["none"] += 1
             return None
+        self.stat[r.status] += 1
+        wait = r.headers.get("Retry-After") or ""
+        if r.status == 429 or (r.status == 503 and wait):
+            try: s = float(wait)
+            except ValueError:
+                try: s = email.utils.parsedate_to_datetime(wait).timestamp() - time.time()
+                except (ValueError, TypeError): s = 10
+            with self._lock:
+                self._next[g] = max(self._next[g], time.monotonic() + min(max(s, 1), float(os.environ.get("BB_WAIT", "60")))); self.stat["slowed"] += 1
         try:
             return r.status, r.headers, r.read(limit).decode("utf-8", "replace")
         except Exception:
+            self.stat["none"] += 1
             return None
+
+    def ran(self, ids, note, ok=True):
+        """Record which checks a tool really ran (runs.jsonl). plan.py shows them as "~": run by a tool, not yet judged by hand."""
+        with open(self.dir / "runs.jsonl", "a") as f:
+            f.write(json.dumps({"time": datetime.datetime.now().isoformat(timespec="seconds"), "tool": pathlib.Path(sys.argv[0]).name, "ids": ids.split(), "ok": bool(ok), "note": note}) + "\n")
 
     def finding(self, vid, sev, asset, evidence, todo):
         """Record once. P1-P3 also raise a desktop alert. Everything starts as a candidate."""
