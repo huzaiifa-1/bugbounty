@@ -59,7 +59,7 @@ def main():
             if l.startswith("## "): key = re.sub(r"( · (WRITE|MONEY))+$", "", l[3:]); why[key] = []
             elif key and (m := re.match(r"- \[ \] \*\*([\w-]+)\*\* .*? · ([^·]*)", l)): why[key].append((m[1], m[2].strip()))
         for h in hars:
-            for e in json.load(open(h, encoding="utf-8-sig", errors="replace"))["log"]["entries"]:
+            for e in plan.entries(h):
                 q = e["request"]; u = q["url"].split("#")[0]; s = urlsplit(u); m = q["method"].upper()
                 if not t.ok(u) or params.STATIC.search(s.path) or m == "OPTIONS": continue
                 p = match.path(s.path); ops = match.body(q)[2]; f = feature(p + ("/" + ops[0][0] if ops else "")); g = G.setdefault(f, {"reads": {}, "writes": {}, "why": collections.defaultdict(set), "req": set()})

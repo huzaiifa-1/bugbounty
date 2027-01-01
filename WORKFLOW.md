@@ -48,6 +48,13 @@ Two things are then fixed for the whole hunt: no automation allowed = only the q
 
 Five filters stand between a hit and a report: a pair that must differ; a made-up address on the same site; a second run; a version number alone is never a finding; a strict judgement by hand. `blocked`, `unstable`, `error` and `cut off` are not clean.
 
+## Overnight scan: parts 2 to 5 alone, longer and deeper
+`bin/overnight.sh NAME` (say "overnight scan"). Nobody is asked anything. Until the morning it runs all automatic steps with higher limits (up to 100,000 guessed names, 300 pages, 3,000 injection pairs, technology templates on all sites), and two long ones that only exist here: `ports` (1,000 ports of our own sites) and `paths` (15,000 file and folder names per site). Then Claude judges the candidates and works the open checks that need no account, several rounds, with one restricted program (`bin/alone.py`).
+- The policy decides. Automation not clearly allowed: nothing is sent, only public sources. Word lists, ports and name guessing need a "yes" in the permission table. The lowest speed named in TARGET.md counts.
+- It stops when the sites answer worse, repeats a step when our own connection was down, cuts a step that takes too long and says so, and goes on where it was when started again within 20 hours.
+- `MORNING.md`: candidates, steps, what was NOT tested, Claude's reports. `LATER.md`: what needs the user (accounts, CAPTCHAs, recordings, forms, permissions, proof by hand).
+- `bin/overnight.sh status`, `stop`, `show NAME`. For a few fragile sites there is the slower `bin/slow.sh`.
+
 ## Part 6: feature by feature, signed in (this is where most of the money is)
 | | Step | What happens |
 |---|---|---|

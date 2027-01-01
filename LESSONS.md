@@ -47,3 +47,5 @@ General rules only: no program names here. Results by program are in `HISTORY.md
 22. Tools that were never tested fail on the day they are needed: the browser part from the system packages did not even start. Each new tool gets a vulnerable and a safe page in the lab.
 23. A public database can leave out answers: asked for one exact version, the flaw database gave 9 of 28 flaws. Test every source with a case whose answer is known.
 24. A warning that also appears when all is well is soon ignored. Count only what was really blocked or left out.
+25. A time limit that ends the script does not always end the scanner it started: `timeout` opens its own process group. Mark the processes and check afterwards that nothing is left.
+26. A rule that forbids reading a folder can be passed by a recursive search from above it. Give an unattended helper its own folder with copies instead of a list of forbidden places.

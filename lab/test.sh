@@ -127,7 +127,51 @@ python3 -c 'import sys; sys.path.insert(0, "../bin"); from ftest import made_up 
 print(m("http://127.0.0.1:5099/a/name") is None and m("https://12.x.example/a") is None and m("https://12.x.example/o/7/i/88?page=1") == f"https://12.x.example/o/7/i/{b}?page=1" and m("https://x.example/i?id=5&page=2") == f"https://x.example/i?id={b}&page=2" and m("https://x.example/i/3f2b8c1e-1111-4a2b-8c3d-0123456789ab/pdf").endswith("/ffffffff-ffff-ffff-ffff-ffffffffffff/pdf"))' > "$W/mu.log" 2>&1; want '^True$' "$W/mu.log" ftest-made-up-id
 mkdir -p "$W/hk/recon"; echo old > "$W/hk/recon/live.txt"; cp "$W/hu/scope.txt" "$W/hk/"; PATH="$W/stub:$PATH" ../bin/hunt.py "$W/hk/" step names > /dev/null 2>&1; want '^old$' "$W/hk/recon/before-hunt/live.txt" hunt-keeps-older-results
 }
+overnight() { # the unattended run: rules read carefully, no question, nothing sent without permission, tasks kept for the user
+local N="$W/nn" P="$W/nstub" X; mkdir -p "$P"; while [ ! -e "$W/nvd/retire.json" ]; do sleep .2; done
+for x in subfinder gau dnsx trufflehog; do printf '#!/bin/sh\nexit 0\n' > "$P/$x"; done
+printf '#!/bin/sh\necho %s/v/orm?name=grape\necho %s/ex/dump.sql\n' "$H" "$H" > "$P/waybackurls"; printf '#!/bin/sh\necho "{\\"url\\":\\"%s/\\",\\"status_code\\":200,\\"tech\\":[\\"Nginx:1.18.0\\"]}"\n' "$H" > "$P/httpx"
+printf '#!/bin/sh\necho "{\\"request\\":{\\"method\\":\\"GET\\",\\"endpoint\\":\\"%s/v/reflect?name=bob\\"}}"\n' "$H" > "$P/katana"; printf '#!/bin/sh\n[ -z "$SLOW" ] || sleep 90\n' > "$P/nuclei"
+printf '#!/bin/sh\necho ran >> "%s/naabu.ran"; echo "{\\"host\\":\\"127.0.0.1\\",\\"port\\":80}"\n' "$W" > "$P/naabu"
+printf '#!/bin/sh\necho "$*" >> "%s/ffuf.ran"\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done\necho "{\\"results\\":[{\\"status\\":200,\\"length\\":5,\\"url\\":\\"%s/ex/dump.sql\\",\\"redirectlocation\\":\\"\\"}]}" > "$o"\n' "$W" "$H" > "$P/ffuf"
+cat > "$P/claude-night" <<P
+#!/bin/sh
+printf '%s\n' "\$@" > "$W/night.args"; env | grep -c ^CLAUDE > "$W/night.env"; find . -type f > "$W/night.desk"
+{ for u in "$H/ex/dump.sql" https://evil.example/ "$H/user/delete?id=1" "$H/a?action=delete" "$H/a?token=abc"; do echo "## \$u"; bin/alone.py get "\$u"; done; bin/alone.py later "make two accounts" "a phone number is needed"; bin/alone.py later "make two accounts" "a phone number is needed"; bin/alone.py origin "$H/cors" evil.example; bin/alone.py forwarded "$H/echo/s"; bin/alone.py mark X y z; bin/alone.py plan 2; } > "$W/night.nt" 2>&1
+echo "## Report of the night: one lead looked at, the rest is noted for the morning."
+P
+chmod +x "$P"/*; night_target() { mkdir -p "$1/recon" "$1/private"; cp "$W/wg/policy.txt" "$W/wg/exclude.txt" "$W/scope.txt" "$1/"; echo SEKRET > "$1/private/a.har"; sed "s#^- Rate limit:.*#- Rate limit: 10 requests/second per host#; $2" "$W/wg/TARGET.md" > "$1/TARGET.md"; echo "$H" > "$1/recon/subs.txt"; echo 127.0.0.1:5099 > "$1/recon/scan.txt"; }
+while [ ! -s "$W/wg/exclude.txt" ]; do sleep .2; done; night_target "$N" 's/^| Scanners and name guessing.*/| Scanners and name guessing (nuclei, ffuf, ports) | yes | policy 3 |/'; night_target "$W/nq" 's/^- Automation allowed.*/- Automation allowed (yes\/no): not stated/'; night_target "$W/ns" 's/^x$//'
+# the step "owners" needs real DNS, so a finished night is set up as resumed after it
+echo "{\"start\": $(date +%s), \"done\": [\"names\", \"owners\"], \"finished\": false}" > "$W/st.json"; for d in "$N" "$W/ns"; do mkdir -p "$d/night"; cp "$W/st.json" "$d/night/state.json"; done
+run() { local i=$1; shift; PATH="$P:$PATH" BB_NVD="$W/nvd" BB_NET="$H/" NIGHT_CLAUDE="$P/claude-night" NIGHT_ROUNDS=1 WORDS=50 CLAUDE_X=1 BB_NIGHT_ID=$i "$@"; }
+run lab-q$$ timeout 100 ../bin/night.py work $(($(date +%s) + 2000)) lab-q$$ "$W/nq/" > "$W/nq.log" 2>&1 & 
+run lab-n$$ timeout 200 ../bin/night.py work $(($(date +%s) + 2000)) lab-n$$ "$N/" > "$W/nn.log" 2>&1; wait $!
+want 'finished\.' "$W/nn.log" night-ends; want 'Report of the night' "$N/MORNING.md" night-claude-report; want '^- paths: done' "$N/MORNING.md" night-word-list; want '^- ports: (done|partly)' "$N/MORNING.md" night-ports; want 'EXPOSED-FILE|SQLI|INJ' "$N/MORNING.md" night-candidates
+want 'make two accounts' "$N/LATER.md" night-task-kept; only 1 "$(grep -c 'make two accounts' "$N/LATER.md")" night-task-once; want '^dontAsk$' "$W/night.args" night-no-questions; grep -qi 'dangerously\|bypass' "$W/night.args" && echo "WRONG night switches the checks off" >> "$W/out.r" || echo "ok night-checks-on" >> "$W/out.r"
+only 0 "$(grep -c 'private\|\.har' "$W/night.desk")" night-private-out-of-reach; only 0 "$(cat "$W/night.env")" night-clean-environment
+want '^status 200' "$W/night.nt" nt-get; want 'out of scope' "$W/night.nt" nt-scope; only 3 "$(grep -c 'may change something' "$W/night.nt")" nt-no-changes; want 'not understood or not allowed' "$W/night.nt" nt-only-known; only 3 "$(grep -c '^status ' "$W/night.nt")" nt-headers; grep -q 'Traceback' "$W/night.nt" && echo "WRONG nt broke: $(grep -A9 Traceback "$W/night.nt" | tail -3)" >> "$W/out.r" || echo "ok nt-whole" >> "$W/out.r"; want 'checks need no account' "$W/night.nt" nt-plan
+want '^- plan: done' "$N/MORNING.md" night-damaged-recording; want 'not a complete recording' "$N/recon/steps/plan.log" night-damaged-recording-said; want 'not run: TARGET.md does not say' "$W/nq/MORNING.md" night-no-permission-said; [ -e "$W/nq/recon/live.jsonl" ] && echo "WRONG night touched a target without permission" >> "$W/out.r" || echo "ok night-nothing-sent" >> "$W/out.r"; want 'Nothing was sent to this target' "$W/nq/LATER.md" night-permission-on-list
+# started in the background, stopped, continued; a step over its time is cut and named
+rm -f "$W/ffuf.ran" "$W/naabu.ran"; run x env BB_NIGHT_DIR="$W/nd" SLOW=1 ../bin/overnight.sh 1 "$W/ns/" > "$W/ns.log" 2>&1; want '^Started' "$W/ns.log" overnight-starts; want 'word lists and DNS guessing no' "$W/ns.log" overnight-empty-box-is-no
+run x env BB_NIGHT_DIR="$W/nd" ../bin/overnight.sh "$W/ns/" > "$W/ns1.log" 2>&1; want 'Already running' "$W/ns1.log" overnight-only-once; for i in $(seq 90); do grep -q '== known' "$W/nd/log" && break; sleep 1; done
+X=$(cat "$W/nd/id"); BB_NIGHT_DIR="$W/nd" ../bin/overnight.sh stop > "$W/ns1.log" 2>&1; want '^Stopped' "$W/ns1.log" overnight-stops; only 0 "$(grep -lzs "^BB_NIGHT_ID=$X\$" /proc/[0-9]*/environ 2>/dev/null | wc -l)" overnight-nothing-left
+want 'Ended before its time' "$W/ns/MORNING.md" overnight-report-after-stop; want '"finished": false' "$W/ns/night/state.json" overnight-can-go-on; [ -e "$W/ffuf.ran" ] || [ -e "$W/naabu.ran" ] && echo "WRONG word list or ports without a yes" >> "$W/out.r" || echo "ok overnight-no-scan-without-yes" >> "$W/out.r"
+PATH="$P:$PATH" SLOW=1 timeout 60 python3 - "$W/ns" > "$W/nt.log" 2>&1 <<'P'
+import sys, pathlib; sys.path.insert(0, "../bin"); import hunt; H = hunt.Hunt(pathlib.Path(sys.argv[1])); print(H.run("known", limit=4), H.d["known"])
+P
+want "True .*partly.*time limit" "$W/nt.log" night-time-limit; only 0 "$(pgrep -fc "$P/nuclei")" night-time-limit-ends-scanner
+python3 - > "$W/nr.log" 2>&1 <<'P'
+import sys, pathlib, tempfile; sys.path.insert(0, "../bin"); import night
+def r(auto, rate, box="", extra=""):
+    d = pathlib.Path(tempfile.mkdtemp()); (d / "TARGET.md").write_text(f"- Automation allowed (yes/no): {auto}\n- Rate limit: {rate}\n{extra}\n| Scanners and name guessing (nuclei, ffuf, ports) | {box} | x |\n"); x = night.rules(d); return x["rps"], x["total"], x["touch"], x["heavy"], x["ports"]
+for got, wish in ((r("yes", "none given", "yes"), (5, False, True, True, True)), (r("yes", "30 requests per minute", "yes"), (.5, False, False, False, False)), (r("yes", "120 requests per minute in total", "yes"), (2, True, True, True, True)), (r("yes", "5 requests per second; runs at 2 (BB_RPS=2)"), (2, False, True, False, False)), (r("yes, slowly", "none", "yes"), (2, False, True, False, False)),
+    (r("not stated", "5 requests/s", "yes"), (5, False, False, False, False)), (r("", ""), (5, False, False, False, False)), (r("yes", "5/s", "no"), (5, False, False, False, False)), (r("yes", "5/s", "yes", "- Traffic: T1 by hand"), (5, False, False, False, False)), (r("yes", "50 requests/second", "yes", "- Required header: X-Bug: me"), (10, False, False, False, False)), (r("yes", "5/s", "yes", "- Required header or User-Agent (also put it in `headers.txt`, one `Name: value` per line): | none given"), (5, False, True, True, True)), (r("yes", "5/s, no port scans", "yes"), (5, False, True, True, False))):
+    print("same" if got == wish else f"DIFFERENT {got} {wish}")
+P
+only 12 "$(grep -c '^same$' "$W/nr.log")" night-reads-the-rules; }
 workflow & WF=$!  # side by side with the rest
+overnight & ON=$!
 mkdir -p "$W/ma/private"; cp "$W/scope.txt" "$W/ma/"; cp match.har "$W/ma/private/a.har"; echo "AUTH-CHANGEEMAIL # test" > "$W/ma/exclude.txt"; ../bin/match.py "$W/ma" > "$W/ma.log" 2>&1; M="$W/ma/MATCH.md"
 blk() { awk -v k="$1" '/^## /{p=index($0,k)>0} p' "$M" | grep -q "\*\*$2\*\*"; }; mok() { blk "$1" "$2" && echo "ok match-$2" || echo "WRONG match: $1 should get $2"; }; mno() { blk "$1" "$2" && echo "WRONG match: $1 must not get $2" || echo "ok match-not-$2"; }
 { mok 'GET 127.0.0.1:5099/api/v1/orgs/{id}/invoices/{id}' AC-IDOR; mok 'GET 127.0.0.1:5099/api/v1/orgs/{id}/invoices/{id}' API-EXCESS; mok 'GET 127.0.0.1:5099/api/v1/orgs' AC-TENANT; mok 'GET 127.0.0.1:5099/api/v1/orgs' AUTH-JWT; mno 'GET 127.0.0.1:5099/api/v1/orgs' CLI-CSRF
@@ -208,5 +252,5 @@ printf '%s\n' "$H/ip/v" "$H/ip/s" | ../bin/iptrust.py "$W/ic/../ro/scope.txt" > 
 printf '%s\n' "$H/echo/v" "$H/echo/s" | ../bin/echoes.py "$W/scope.txt" > "$W/ec.log"; want '^RAW 200 .*/echo/v q' "$W/ec.log" echoes-raw; only 1 "$(grep -c '^RAW ' "$W/ec.log")" echoes-only-one
 echo "$H/wpv" | ../bin/wp.py "$W/mc/scope.txt" > "$W/wq.log"; want '1 sites, 1 run WordPress' "$W/wq.log" wp-seen; want 'WP-DEBUGLOG' "$W/wq.log" wp-log
 printf '%s\n' "$H/x?next=/a&id=12&utm_source=z" "$H/x?next=/b&id=13" "$H/i.png?id=1" "https://evil.example/?url=http://x" | ../bin/params.py "$W/scope.txt" -o "$W/pa.tsv" > "$W/pa.log"; want 'redirect' "$W/pa.tsv" params-redirect; want 'object-id' "$W/pa.tsv" params-id; cut -f4,5 "$W/pa.tsv" | grep -qE 'utm_|evil|png'  && echo "WRONG params kept noise: $(cat "$W/pa.tsv")" >> "$W/out.r" || echo "ok params-noise" >> "$W/out.r"
-wait $WF
+wait $WF $ON
 grep -h WRONG "$W"/out.*; echo "$(cat "$W"/out.* | grep -c '^ok') ok, $(cat "$W"/out.* | grep -c WRONG) wrong"; ! grep -q WRONG "$W"/out.*

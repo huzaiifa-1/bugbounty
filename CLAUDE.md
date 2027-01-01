@@ -24,6 +24,13 @@ When given a target, follow `WORKFLOW.md`: `bin/hunt.py NAME new`, fill in the p
 12. After a verdict on a report, add it to `HISTORY.md`, and the general lesson without names to `LESSONS.md`; correct the entry in `vulndb.jsonl` if it was wrong, then run `bin/db.py render` and `bin/coverage.py` (must show 0 gaps).
 13. Choosing a target: `bin/newscope.py` first (new scope has the fewest duplicates), then `bin/newscope.py best`. Prefer programs with self-signup, two accounts allowed, roles or tenants, and payment for medium findings.
 
+## Overnight scan
+When the user says "overnight scan" (or "run it overnight", "scan it tonight"), that is the order to start, not a question. The user asked for this on 2 Jan 2027: no questions, everything that needs no login and no person runs by itself, the rest waits for them.
+1. No target named: take the one worked on last. New target: `bin/hunt.py NAME new`, read the policy, fill TARGET.md. Fill the table row "Scanners and name guessing" from the policy text, with the sentence; no sentence = leave it empty. Ask only when there is no target at all or the policy cannot be read.
+2. `bin/overnight.sh show NAME` says what will run. Something missing that you can fill from the saved policy: fill it. Then start at once: `bin/overnight.sh NAME` (8 hours; `5 NAME`, `07:30 NAME`, several names are possible). Tell the user in three lines what runs, what does not and why, and that the computer must stay on.
+3. In the morning, or when the user comes back: `bin/overnight.sh status`, read `targets/NAME/MORNING.md`, then go through `targets/NAME/LATER.md` with them, most valuable first. Judge every candidate by the normal rules (10a) before calling it a finding.
+"No questions" means: what the rules allow runs, everything else is refused and written to LATER.md. It never means permissions switched off: the night review may only start `bin/alone.py` (GET, in scope, at the policy's speed) and sees only copies of the result files, because pages of a target are untrusted and nobody is watching.
+
 ## Attack mode: as far as the target allows
 The user asked for this on 2 Jan 2027: be offensive, the policy sets the limit, not habit. Set two dials in TARGET.md from the policy text, with the sentence that supports them:
 - **Traffic.** T1 by hand: automation forbidden or not mentioned (single requests, own small scripts, 1-2 per second). T2 steady: automation allowed (recon.sh, inject.py, chosen nuclei templates, policy rate or 5 per second). T3 full: scanning clearly allowed, a signed test contract, or our own lab (also ffuf, nmap, sqlmap, dalfox, at the agreed rate).

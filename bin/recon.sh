@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Recon for one target, in steps. Usage: recon.sh targets/NAME [step ...]     no step = all of them, in order. bin/hunt.py runs them one by one.
 # Steps: names archive | owners live versions crawl scripts exposed special known inputs browser | confirm plan
+# Only by name, never in "all": ports (open ports of our own sites), paths (word list for files and folders). bin/overnight.sh runs them where the policy allows it.
 # names, archive, versions and plan send nothing to the target. All others need "Automation allowed (yes/no): yes" in TARGET.md. Alerts: findings.jsonl and the desktop.
 set -uo pipefail
 T=$(realpath "${1:?usage: recon.sh targets/NAME [step ...]}"); BIN=$(dirname "$(realpath "$0")"); S=$T/scope.txt; O=$T/recon; shift
-ALL="names archive owners live versions crawl scripts exposed special known inputs browser confirm plan"; QUIET=" names archive versions plan "
-RUN=${*:-$ALL}; for s in $RUN; do [[ " $ALL " == *" $s "* ]] || { echo "unknown step: $s. Steps: $ALL"; exit 2; }; done
+ALL="names archive owners live versions crawl scripts exposed special known inputs browser confirm plan"; QUIET=" names archive versions plan "; EXTRA=" ports paths "
+RUN=${*:-$ALL}; for s in $RUN; do [[ " $ALL$EXTRA" == *" $s "* ]] || { echo "unknown step: $s. Steps: $ALL"; exit 2; }; done
 [ -s "$S" ] || { echo "no scope.txt"; exit 1; }
 for s in $RUN; do [[ $QUIET == *" $s "* ]] && continue
   grep -qi '^- Automation allowed (yes/no): *yes' "$T/TARGET.md" || { echo "TARGET.md does not say automation is allowed; step '$s' not started"; exit 3; }
   "$BIN/status.py" gate "$T" || exit 1; break; done
-mkdir -p "$O/js"; cd "$O"; export BB_RPS=${BB_RPS:-5}; RL=${BB_RPS%.*}; [ "${RL:-0}" -ge 1 ] || RL=1; [ -s groups.json ] && export BB_GROUPS=$O/groups.json
+mkdir -p "$O/js"; cd "$O"; export BB_RPS=${BB_RPS:-5}; RL=${BB_RPS%.*}; [ "${RL:-0}" -ge 1 ] || RL=1; LONG=${LONG:-1}; [ -s groups.json ] && export BB_GROUPS=$O/groups.json
 H=(); [ -f "$T/headers.txt" ] && while IFS= read -r l; do [ -n "$l" ] && H+=(-H "$l"); done < "$T/headers.txt"
 scope() { "$BIN/in-scope.py" "$S" 2>>dropped.txt | sort -u; }
 step() { echo "== $(date +%T) $*"; }
@@ -30,8 +31,8 @@ s_names() { # other companies' databases only
   [ -s byhand.txt ] && { echo "NOTE: these scope lines (paths or IPs) are not covered by recon.sh, do them by hand:"; cat byhand.txt; }
   : > subs.raw; : > wayback.txt; : > gau.txt
   [ -s roots.txt ] && { timeout 600 subfinder -dL roots.txt -all -silent < /dev/null > subs.raw 2> subfinder.err & }
-  timeout 900 waybackurls < names.txt > wayback.txt 2>/dev/null &
-  timeout 900 gau --threads 3 --blacklist png,jpg,gif,svg,css,woff,woff2 < names.txt > gau.txt 2>/dev/null &
+  timeout $((900 * LONG)) waybackurls < names.txt > wayback.txt 2>/dev/null &
+  timeout $((900 * LONG)) gau --threads 3 --blacklist png,jpg,gif,svg,css,woff,woff2 < names.txt > gau.txt 2>/dev/null &
   wait
   [ -s roots.txt ] && [ ! -s subs.raw ] && echo "WARNING: subfinder returned nothing (see recon/subfinder.err): names are incomplete"
   cat wayback.txt gau.txt | unfurl -u domains >> subs.raw
@@ -57,13 +58,13 @@ s_owners() { # first contact: DNS and certificates only
   if [ -s dns.jsonl ]; then
     "$BIN/group.py" "$S" < dns.jsonl; export BB_GROUPS=$O/groups.json; : > foreign.all
     OWN=$(cat "$T/own.txt" 2>/dev/null || cat roots.txt fixed.txt | sed 's/[.]/\\./g' | paste -sd'|')
-    while read -r r; do timeout 900 "$BIN/foreign.py" "$O" "$r" "$OWN" dns.jsonl > foreign.log 2>&1 || echo "WARNING: ownership check failed for $r, see recon/foreign.log"; cat foreign.tsv >> foreign.all 2>/dev/null; done < roots.txt
+    while read -r r; do timeout $((900 * LONG)) "$BIN/foreign.py" "$O" "$r" "$OWN" dns.jsonl > foreign.log 2>&1 || echo "WARNING: ownership check failed for $r, see recon/foreign.log"; cat foreign.tsv >> foreign.all 2>/dev/null; done < roots.txt
     cut -f1 foreign.all | grep -vxFf <(cat fixed.txt "$T/keep.txt" 2>/dev/null) > foreign.txt
     grep -vxFf foreign.txt active.txt > scan.txt
     step "$(wc -l < scan.txt) names to scan. SET ASIDE, NOT tested: $(wc -l < thirdparty.tsv) hosted elsewhere (thirdparty.tsv), $(wc -l < foreign.txt) on a stranger's server (foreign.all: possible dangling address). Put a name in keep.txt if the policy covers it"
   else cp subs.txt scan.txt; echo "WARNING: no name could be resolved here; ownership is NOT checked"; fi
 }
-probe() { httpx -l scan.txt -silent -rl $((RL < 50 ? RL * 10 : 50)) -sc -title -td -json -duc "${H[@]}" < /dev/null > live.jsonl 2>/dev/null; }
+probe() { httpx -l scan.txt -silent -rl $([ -n "${BB_TOTAL:-}" ] && echo "$RL" || echo $((RL < 50 ? RL * 10 : 50))) -sc -title -td -json -duc "${H[@]}" < /dev/null > live.jsonl 2>/dev/null; }
 s_live() { # one request per name
   need scan.txt || return 0; probe; [ -s live.jsonl ] || { sleep 10; probe; }
   [ -s live.jsonl ] || echo "WARNING: no live host found, twice. The steps below have nothing to test: this is NOT a clean result"
@@ -78,7 +79,7 @@ s_versions() { # public flaw databases: they see product and version, never the 
 }
 s_crawl() {
   need live.txt || return 0
-  timeout 3600 katana -list live.txt -fs fqdn "${NO[@]}" -d 3 -jc -fx -jsonl -or -ob -silent -duc -rl "$RL" -c 5 -p 2 "${H[@]}" < /dev/null > katana.jsonl 2>/dev/null; cut_off $? "the crawl"
+  timeout $((3600 * LONG)) katana -list live.txt -fs fqdn "${NO[@]}" -d 3 -jc -fx -jsonl -or -ob -silent -duc -rl "$RL" -c 5 -p 2 "${H[@]}" < /dev/null > katana.jsonl 2>/dev/null; cut_off $? "the crawl"
   [ -s katana.jsonl ] || echo "WARNING: the crawler brought nothing: pages are NOT mapped"
   cat archive.txt katana.jsonl 2>/dev/null | "$BIN/params.py" "$S" -o params.tsv
 }
@@ -119,11 +120,35 @@ P
 s_special() { # only where the fingerprint fits
   need live.txt || return 0
   step "WordPress"; "$BIN/wp.py" "$S" < live.txt
-  jq -r 'select((.tech//[])|tostring|test("WordPress"))|.url' live.jsonl | timeout 1200 "$BIN/wprest.py" "$S"
+  jq -r 'select((.tech//[])|tostring|test("WordPress"))|.url' live.jsonl | timeout $((1200 * LONG)) "$BIN/wprest.py" "$S"
   jq -r 'select(((.tech//[])|tostring|test("IIS|ASP.NET")) or ((.webserver//"")|test("IIS")))|.url' live.jsonl | "$BIN/iis.py" "$S"
   step "outside scripts"; "$BIN/sri.py" "$S" < live.txt
   step "links to dead places"; "$BIN/deadlinks.py" "$S" < live.txt
   jq -r 'select(.status_code==401 or .status_code==403)|.url' live.jsonl | scope > shut.txt; [ -s shut.txt ] && { step "$(wc -l < shut.txt) closed sites: do they trust headers?"; "$BIN/iptrust.py" "$S" < shut.txt; }
+  return 0
+}
+s_ports() { # plain connections to the usual 1,000 ports of sites that are ours; sites behind a CDN are left out
+  need scan.txt || return 0; sed 's/:.*//' scan.txt | sort -u > ports.in
+  timeout $((7200 * LONG)) naabu -list ports.in -top-ports 1000 -s c -rate "${PORT_RATE:-25}" -c 10 -retries 1 -exclude-cdn -json -silent -duc < /dev/null > ports.jsonl 2> ports.err; cut_off $? "the port scan"
+  jq -r 'select(.port!=null)|"\(.host // .ip):\(.port)"' ports.jsonl | sort -u > ports.txt; [ -s ports.txt ] || { echo "WARNING: no open port seen at all: the port scan is NOT reliable here"; return 0; }
+  grep -vE ':(80|443)$' ports.txt | scope > ports.more; step "$(wc -l < ports.txt) open ports, $(wc -l < ports.more) besides 80 and 443"
+  [ -s ports.more ] || return 0
+  httpx -l ports.more -silent -rl "$RL" -sc -title -td -json -duc "${H[@]}" < /dev/null > ports.live.jsonl 2>/dev/null; jq -r .url ports.live.jsonl | scope | grep -vxFf live.txt > ports.new
+  [ -s ports.new ] && { step "$(wc -l < ports.new) more web sites on other ports, added to the list"; cat ports.live.jsonl >> live.jsonl; cat ports.new >> live.txt; }
+  grep -vxFf <(jq -r '.input // empty' ports.live.jsonl) ports.more > ports.other; [ -s ports.other ] && { echo "NOTE: $(wc -l < ports.other) open ports that are not web sites (ports.other), look by hand:"; head -20 ports.other; }
+  return 0
+}
+s_paths() { # names of files and folders, GET only, one site after the other; a site that answers everything is calibrated away by ffuf
+  need live.txt || return 0; local W=/usr/share/seclists/Discovery/Web-Content u h n=0 left; [ -d "$W" ] || { echo "WARNING: word lists are missing (sudo apt install seclists): files and folders are NOT tested"; return 0; }
+  cat "$W/quickhits.txt" "$W/common.txt" "$W/raft-small-words.txt" | sed 's#^/*##' | grep -vE '^#|^$' | grep -viE 'log-?out|sign-?out|delete|remove|destroy|drop|reset|restart|shutdown|reboot|unsubscribe|install|upgrade|purge|flush' | awk '!s[$0]++' | head -"${WORDS:-8000}" > paths.words
+  mkdir -p ff; touch paths.done; grep -vFf <(sed 's#.*#//&#' pathdeny.txt) live.txt | grep -vxFf paths.done > paths.todo
+  while read -r u; do h=$(tr -c 'a-zA-Z0-9.\n' '_' <<< "$u"); timeout $((5400 * LONG)) ffuf -u "${u%/}/FUZZ" -w paths.words -t 2 -rate "$RL" -ac -mc 200-299,301,302,307,401,405,500 -timeout 12 -sf -se -s -noninteractive "${H[@]}" -o "ff/$h.json" -of json < /dev/null > "ff/$h.log" 2>&1
+    r=$?; cut_off $r "the word list on $u"; [ $r = 0 ] && [ -s "ff/$h.json" ] && { echo "$u" >> paths.done; n=$((n + 1)); } || echo "WARNING: $u: word list not finished, NOT tested to the end"; done < paths.todo
+  jq -r '.results[]?|[.status,.length,.url,.redirectlocation]|@tsv' ff/*.json 2>/dev/null | sort -u > paths.tsv; awk -F'\t' '$1==200{print $3}' paths.tsv | scope > paths.urls
+  step "$n sites finished with $(wc -l < paths.words) names each, $(wc -l < paths.tsv) addresses found (paths.tsv)"; [ -s paths.urls ] || return 0
+  cat archive.txt katana.jsonl paths.urls 2>/dev/null | "$BIN/params.py" "$S" -o params.tsv
+  head -"$((${HIDDEN:-30} * 2))" paths.urls | "$BIN/echoes.py" "$S" | grep -E '^(RAW|total)'
+  head -"${HIDDEN:-30}" paths.urls | timeout $((3600 * LONG)) "$BIN/hidden.py" "$S" paths.hidden.tsv | tail -1; [ -s paths.hidden.tsv ] && "$BIN/inject.py" "$S" --tsv paths.hidden.tsv --max-rank 4 --limit 80 2>&1 | grep -E '^(CANDIDATE|total)'
   return 0
 }
 NU=(-dr -silent -nc -duc -jsonl -rl "$RL" -c 5 -bs 25 -timeout 10 -retries 1)
@@ -131,25 +156,25 @@ s_known() { # nuclei, chosen by fingerprint and only templates that look and do 
   need live.txt || return 0
   ND=$(for d in ~/nuclei-templates ~/.local/nuclei-templates; do [ -d "$d/http" ] && { echo "$d"; break; }; done); [ -n "$ND" ] || { echo "WARNING: nuclei templates are missing: known flaws are NOT tested"; return 0; }
   "$BIN/gentle.py" "$ND" skip.ids; grep -vFf <(sed 's#.*#//&#' pathdeny.txt) live.txt > nuclei-in.txt; need nuclei-in.txt || return 0; : > nuclei.jsonl
-  step "takeovers and exposed configuration"; timeout 3600 nuclei -l nuclei-in.txt -t http/takeovers -t http/exposures -etags dos,fuzz,intrusive -eid skip.ids -s medium,high,critical "${NU[@]}" "${H[@]}" < /dev/null >> nuclei.jsonl 2> nuclei.err; cut_off $? "nuclei (exposures)"
+  step "takeovers and exposed configuration"; timeout $((3600 * LONG)) nuclei -l nuclei-in.txt -t http/takeovers -t http/exposures -etags dos,fuzz,intrusive -eid skip.ids -s medium,high,critical "${NU[@]}" "${H[@]}" < /dev/null >> nuclei.jsonl 2> nuclei.err; cut_off $? "nuclei (exposures)"
   if [ -s known.tsv ]; then step "flaws that fit the version seen: $(cut -f2 known.tsv | sort -u | wc -l) templates, each only on its own site"
-    cut -f1 known.tsv | sort -u | while read -r u; do grep -qxF "$u" nuclei-in.txt || continue; awk -F'\t' -v u="$u" '$1==u{print $2}' known.tsv > known.t; timeout 900 nuclei -u "$u" -t known.t "${NU[@]}" "${H[@]}" < /dev/null >> nuclei.jsonl 2>> nuclei.err; cut_off $? "nuclei on $u"; done; fi
-  if [ "$(wc -l < nuclei-in.txt)" -le "${AS_MAX:-40}" ]; then step "other known flaws of the technology seen"; timeout 7200 nuclei -as -l nuclei-in.txt -etags dos,fuzz,intrusive,brute-force,default-login -eid skip.ids -s high,critical "${NU[@]}" "${H[@]}" < /dev/null >> nuclei.jsonl 2>> nuclei.err; cut_off $? "nuclei (technology)"
+    cut -f1 known.tsv | sort -u | while read -r u; do grep -qxF "$u" nuclei-in.txt || continue; awk -F'\t' -v u="$u" '$1==u{print $2}' known.tsv > known.t; timeout $((900 * LONG)) nuclei -u "$u" -t known.t "${NU[@]}" "${H[@]}" < /dev/null >> nuclei.jsonl 2>> nuclei.err; cut_off $? "nuclei on $u"; done; fi
+  if [ "$(wc -l < nuclei-in.txt)" -le "${AS_MAX:-40}" ]; then step "other known flaws of the technology seen"; timeout $((7200 * LONG)) nuclei -as -l nuclei-in.txt -etags dos,fuzz,intrusive,brute-force,default-login -eid skip.ids -s high,critical "${NU[@]}" "${H[@]}" < /dev/null >> nuclei.jsonl 2>> nuclei.err; cut_off $? "nuclei (technology)"
   else echo "WARNING: over ${AS_MAX:-40} sites: the technology scan is NOT run here; start bin/deep.sh for it"; fi
   grep -iE 'could not (run|load)|no templates' nuclei.err | head -3 | sed 's/^/WARNING: /'
   "$BIN/confirm.py" "$T" import nuclei.jsonl
 }
 s_inputs() { # harmless true/false pairs, signed out
   need params.tsv || return 0
-  step "injection pairs on the ranked parameters"; timeout 7200 "$BIN/inject.py" "$S" --tsv params.tsv --max-rank 3 --limit "${INJECT:-150}" > inject.log 2>&1; cut_off $? "inject.py"; awk -F'\t' -v m="${INJECT:-150}" 'NR>1 && $3=="GET"{if($1>3)o++; else k++} END{if(k>m) print "WARNING: "k-m" ranked parameters over the limit are NOT tested (INJECT=number)"; if(o) print "NOTE: "o" parameters of rank 4 were left out: look through params.tsv"}' params.tsv; grep -E '^(CANDIDATE|total)' inject.log; echo "blocked, unstable or error, NOT clean: $(grep -cE '^(blocked|unstable|error)' inject.log)"
+  step "injection pairs on the ranked parameters"; timeout $((7200 * LONG)) "$BIN/inject.py" "$S" --tsv params.tsv --max-rank 3 --limit "${INJECT:-150}" > inject.log 2>&1; cut_off $? "inject.py"; awk -F'\t' -v m="${INJECT:-150}" 'NR>1 && $3=="GET"{if($1>3)o++; else k++} END{if(k>m) print "WARNING: "k-m" ranked parameters over the limit are NOT tested (INJECT=number)"; if(o) print "NOTE: "o" parameters of rank 4 were left out: look through params.tsv"}' params.tsv; grep -E '^(CANDIDATE|total)' inject.log; echo "blocked, unstable or error, NOT clean: $(grep -cE '^(blocked|unstable|error)' inject.log)"
   step "text that comes back unescaped"; awk -F'\t' 'NR>1 && $3=="GET" && $1<=3{print $7}' params.tsv | head -200 | "$BIN/echoes.py" "$S" > echoes.log; grep -E '^(RAW|total)' echoes.log | head -40
-  step "parameters that are not advertised"; cut -f5 params.tsv | tail -n +2 | grep -v '{id}' | sort -u | head -"${HIDDEN:-30}" | timeout 3600 "$BIN/hidden.py" "$S" hidden.tsv > hidden.log; cut_off $? "hidden.py"; tail -1 hidden.log
-  [ -s hidden.tsv ] && timeout 3600 "$BIN/inject.py" "$S" --tsv hidden.tsv --max-rank 4 --limit 60 > inject.hidden.log 2>&1; grep -hE '^(CANDIDATE|total)' inject.hidden.log 2>/dev/null
+  step "parameters that are not advertised"; cut -f5 params.tsv | tail -n +2 | grep -v '{id}' | sort -u | head -"${HIDDEN:-30}" | timeout $((3600 * LONG)) "$BIN/hidden.py" "$S" hidden.tsv > hidden.log; cut_off $? "hidden.py"; tail -1 hidden.log
+  [ -s hidden.tsv ] && timeout $((3600 * LONG)) "$BIN/inject.py" "$S" --tsv hidden.tsv --max-rank 4 --limit 60 > inject.hidden.log 2>&1; grep -hE '^(CANDIDATE|total)' inject.hidden.log 2>/dev/null
   return 0
 }
 s_browser() { # a real browser for what only shows when scripts run; API descriptions against reality
   need live.txt || return 0
-  { cat live.txt; awk -F'\t' 'NR>1 && $3=="GET" && $1<=3{print $7}' params.tsv 2>/dev/null; } | awk '!s[$0]++' > browser.txt; timeout 3600 "$BIN/dom.py" "$S" --max "${PAGES:-40}" < browser.txt; cut_off $? "the browser test"
+  { cat live.txt; awk -F'\t' 'NR>1 && $3=="GET" && $1<=3{print $7}' params.tsv 2>/dev/null; } | awk '!s[$0]++' > browser.txt; timeout $((3600 * LONG)) "$BIN/dom.py" "$S" --max "${PAGES:-40}" < browser.txt; cut_off $? "the browser test"
   { jq -r .u expo.jsonl 2>/dev/null; cat archive.api.txt 2>/dev/null; jq -r '.request.endpoint // empty' katana.jsonl 2>/dev/null; } | grep -Ei '(openapi|swagger|api-docs)[^?#]*(\.json|\.ya?ml|api-docs)([?#]|$)' | scope | head -10 > specs.txt
   while read -r u; do step "API description $u"; "$BIN/spec.py" "$S" "$u" < /dev/null; done < specs.txt; [ -s specs.txt ] || echo "no API description seen"
   return 0

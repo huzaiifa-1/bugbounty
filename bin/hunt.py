@@ -7,7 +7,7 @@
   hunt.py NAME done STEP "note"      tick off a step that is done by hand
 Long runs: setsid -w bin/hunt.py NAME go > targets/NAME/hunt.log 2>&1 &      Stop: touch targets/NAME/recon/STOP
 The full description is in WORKFLOW.md."""
-import collections, datetime, json, os, pathlib, re, shutil, subprocess, sys, time
+import collections, datetime, json, os, pathlib, re, shutil, signal, subprocess, sys, time
 
 
 R = pathlib.Path(__file__).resolve().parent.parent; BIN = R / "bin"
@@ -20,7 +20,8 @@ STEPS = [("policy", "you", "read the policy, fill TARGET.md, scope.txt, exclude.
          ("confirm", "touch", "second look at every hit with a control"), ("plan", "quiet", "test plan, technology page, feature cards"),
          ("judge", "you", "every candidate proven or disproved (bin/verdict.py, FALSE-POSITIVES.md)"), ("record", "you", "click through every feature with the browser recording on (RECORD.md)"),
          ("roles", "you", "the access matrix with two accounts (bin/roles.py --marker)"), ("features", "you", "feature by feature: CARD.md and test.py in private/features/"), ("finish", "you", "no open check in PLAN.md, chains tried, reports written")]
-WHO = {s: w for s, w, _ in STEPS}; TOOLS = "subfinder waybackurls gau unfurl dnsx httpx katana nuclei trufflehog jq".split()
+EXTRA = [("ports", "touch", "open ports of our own sites (overnight, where the policy allows it)"), ("paths", "touch", "files and folders by word list (overnight, where the policy allows it)")]
+WHO = {s: w for s, w, _ in STEPS + EXTRA}; TOOLS = "subfinder waybackurls gau unfurl dnsx httpx katana nuclei trufflehog jq".split()
 RED, BOLD, END = ("\033[31m", "\033[1m", "\033[0m") if sys.stdout.isatty() else ("", "", "")
 ODD = re.compile(r"WARNING|NOT (a )?clean|NOT tested|NOT checked|INCOMPLETE|(?<![\w.])[1-9]\d* blocked|^BLOCKED {2,}|'blocked[^']*': [1-9]|^Traceback|command not found|No such file", re.I)
 ZERO = re.compile(r"\b0 (?:blocked|unstable|without|have no|pages|hosts|sites)[^:(\d]*?(?:\([^)]*\)|, NOT clean|(?=[,)]|$| and \d))|NOT \w+: 0\b", re.I)  # "0 blocked (NOT clean)" is good news
@@ -32,6 +33,23 @@ def is_odd(l):
 
 now = lambda: datetime.datetime.now().isoformat(timespec="seconds")
 rows = lambda f: [json.loads(l) for l in f.read_text(errors="replace").splitlines() if l.strip()] if f.exists() else []
+
+
+def mine(nid, key="BB_NIGHT_ID"):
+    """Processes that carry our mark, whatever session they are in"""
+    for p in pathlib.Path("/proc").glob("[0-9]*"):
+        try:
+            if int(p.name) not in (os.getpid(), os.getppid()) and f"{key}={nid}".encode() in (p / "environ").read_bytes().split(b"\0"): yield int(p.name)
+        except OSError: pass
+
+
+def kill(nid, key="BB_NIGHT_ID"):
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        L = list(mine(nid, key))
+        for p in L:
+            try: os.kill(p, sig)
+            except OSError: pass
+        if L and sig == signal.SIGTERM: time.sleep(3)
 
 
 class Hunt:
@@ -72,7 +90,7 @@ class Hunt:
         for i, (s, w, what) in enumerate(STEPS, 1):
             st, note = self.state(s); odd = self.d.get(s, {}).get("odd", 0)
             if nxt is None and st not in ("done", "not allowed"): nxt = s
-            box = {"done": "x", "not allowed": "-", "failed": "!", "stopped": "!"}.get(st, ">" if s == nxt else " ")
+            box = {"done": "x", "not allowed": "-", "failed": "!", "stopped": "!", "partly": "~"}.get(st, ">" if s == nxt else " ")
             print(f" [{box}] {i:2} {s:9} {w:6} {what}" + (f"\n{'':23}{note}" if note else "") + (f"\n{'':23}{RED}{odd} lines say not tested, blocked or incomplete: recon/steps/{s}.log{END}" if odd else ""))
         c = collections.Counter(f["sev"] for f in self.open_candidates()); n = self.open_checks()
         print(f"\nopen candidates: {dict(sorted(c.items())) or 'none'} · open checks: {'no plan yet' if n is None else n}")
@@ -88,7 +106,28 @@ class Hunt:
         env = {**os.environ, **({"BB_GROUPS": str(O / "groups.json")} if (O / "groups.json").exists() else {})}
         return subprocess.run([sys.executable, str(BIN / "guard.py"), str(self.T / "scope.txt"), "live.jsonl", what], cwd=O, env=env).returncode
 
-    def run(self, s):
+    def online(self):
+        return any(subprocess.run(["curl", "-s", "-m", "8", "-o", "/dev/null", u]).returncode == 0 for u in os.environ.get("BB_NET", "https://example.com https://www.wikipedia.org").split())
+
+    def work(self, s, log, limit, env, watch):
+        """Run one step. Gives the exit code, or 'time' (limit reached), 'worse' (the sites suffer) or 'line' (our own connection was down)."""
+        with open(log, "w") as f: p = subprocess.Popen([str(BIN / "recon.sh"), str(self.T), s], stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env={**os.environ, **(env or {}), "BB_STEP": (mark := f"{os.getpid()}-{s}-{time.time():.0f}")}, process_group=0)
+        def end(): kill(mark, "BB_STEP"); p.wait()  # by mark: "timeout" starts its own process group, so a signal to ours would miss the scanner
+        t0 = last = time.time(); down = False; stop = self.T / "recon/STOP"
+        try:
+            while p.poll() is None:
+                time.sleep(1)
+                if limit and time.time() - t0 > limit: end(); return "time"
+                if stop.exists(): end(); return "worse"
+                if watch and time.time() - last > watch:
+                    if not self.online(): down = True
+                    elif WHO[s] == "touch" and s not in ("owners", "live") and self.guard("check") == 9 and self.online():
+                        stop.write_text(f"sites stopped answering during step {s}, {now()}\n"); end(); return "worse"
+                    last = time.time()
+        except BaseException: end(); raise
+        return "line" if down else p.returncode
+
+    def run(self, s, limit=None, env=None, watch=0):
         """One automatic step. True when the next one may start."""
         if WHO[s] == "you": print(f"'{s}' is done by hand"); self.overview(); return False
         if WHO[s] == "touch" and not self.auto: print(f"{s}: not allowed by the policy, left out"); return True
@@ -103,13 +142,17 @@ class Hunt:
         (O / "steps").mkdir(parents=True, exist_ok=True); stop = O / "STOP"
         if stop.exists(): print(f"STOP is set ({stop.read_text().strip() or 'by hand'}). Look at the site first, then delete {stop}"); return False
         before = {(f["id"], f["asset"]) for f in rows(self.T / "findings.jsonl")}; t0 = time.time(); log = O / f"steps/{s}.log"; self.save(s, state="running")
-        what = next(x[2] for x in STEPS if x[0] == s); print(f"\n{BOLD}== {s}: {what}{END}", flush=True)
-        with open(log, "w") as f: rc = subprocess.run([str(BIN / "recon.sh"), str(self.T), s], stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
+        what = next(x[2] for x in STEPS + EXTRA if x[0] == s); print(f"\n{BOLD}== {s}: {what}{END}", flush=True)
+        rc = self.work(s, log, limit, env, watch)
+        if rc == "line": print("   our own connection was down during this step: once more"); rc = self.work(s, log, limit and max(5, limit - (time.time() - t0)), env, watch)
         text = log.read_text(errors="replace").splitlines(); odd = [l for l in text if is_odd(l)]; new = [f for f in rows(self.T / "findings.jsonl") if (f["id"], f["asset"]) not in before]
         keep = [l for l in text if re.match(r"== |total|NOTE|params:|nuclei:", l)][-14:]; print("\n".join("   " + l[:220] for l in keep)); mins = f"{(time.time() - t0) / 60:.0f} min"
         for l in odd[:6]: print(f"   {RED}{l.strip()[:220]}{END}")
         for f in sorted(new, key=lambda f: f["sev"])[:12]:
             if f["sev"] != "P5": print(f"   candidate {f['sev']} {f['id']} {f['asset'][:120]}")
+        if rc == "time": self.save(s, state="partly", note=f"time limit after {mins}: the rest is NOT tested", odd=len(odd) + 1); print(f"   {RED}time limit: the rest of {s} is NOT tested{END}"); return True
+        if rc == "worse": self.save(s, state="stopped", note="the sites got worse during this step", odd=len(odd)); print(f"{RED}stopped: {stop.read_text().strip()}{END}"); return False
+        if rc == "line": self.save(s, state="partly", note="our own connection was down twice: NOT clean", odd=len(odd) + 1); return True
         if rc: self.save(s, state="failed", note=f"ended with code {rc}", odd=len(odd)); print(f"{RED}{s} failed (code {rc}): {log}{END}"); return False
         if any(l.startswith("Traceback") for l in text): self.save(s, state="failed", note="a tool broke", odd=len(odd)); print(f"{RED}a tool broke in this step: {log}{END}"); return False
         self.save(s, state="done", note=f"{mins}, {len(new)} new entries", odd=len(odd))
@@ -151,7 +194,7 @@ def main():
     H = Hunt(T)
     if len(a) == 1: return H.overview()
     if a[1] == "go" and len(a) <= 3 and (len(a) == 2 or a[2] in WHO): return H.go(a[2] if len(a) > 2 else None)
-    if a[1] == "step" and len(a) == 3 and a[2] in WHO: sys.exit(0 if H.run(a[2]) else 1)
+    if a[1] == "step" and len(a) == 3 and a[2] in WHO and a[2] not in dict((x[0], 1) for x in EXTRA): sys.exit(0 if H.run(a[2]) else 1)
     if a[1] == "done" and len(a) == 4 and WHO.get(a[2]) == "you" and len(a[3].strip()) > 9:
         if a[2] in ("policy", "judge", "record", "finish"): sys.exit(f"'{a[2]}' is ticked off by its files, not by hand: {H.state(a[2])[1]}")
         H.save(a[2], state="done", note=a[3]); return H.overview()

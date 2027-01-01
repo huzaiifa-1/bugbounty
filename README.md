@@ -20,7 +20,8 @@ Claude Code itself: https://code.claude.com/docs (sign in with your own account)
 | `LESSONS.md`, `FALSE-POSITIVES.md` | What was paid or refused, and what fools us |
 | `bin/` | Tools. Each explains itself in its first lines |
 | `bin/status.py` | Where every target stands; `gate NAME` checks that all is ready before the first request |
-| `bin/recon.sh` | The normal recon, in steps (`hunt.py` calls it). Very large or sensitive programs: `night.sh`, then `deep.sh` and `final.sh` (many servers), `total.sh` (one limit for all), `overnight.sh` and `calm.sh` (fragile sites). `early.sh`, `rest.sh`, `final2.sh` only finish a scan that was cut off |
+| `bin/recon.sh` | The normal recon, in steps (`hunt.py` calls it). Very large or sensitive programs: `night.sh`, then `deep.sh` and `final.sh` (many servers), `total.sh` (one limit for all), `slow.sh` and `calm.sh` (fragile sites). `early.sh`, `rest.sh`, `final2.sh` only finish a scan that was cut off |
+| `bin/overnight.sh` (`night.py`, `alone.py`) | The overnight scan: everything that needs no login and no person, without questions; report in MORNING.md, tasks for the user in LATER.md |
 | `bin/oldver.py`, `bin/confirm.py`, `bin/feature.py`, `bin/ftest.py` | Outdated versions and their flaws; second look at every hit; card and test script per feature |
 | `bin/dom.py`, `bin/spec.py`, `bin/after.py`, `bin/race.py`, `bin/addr.py` | Browser-side flaws; API description against reality; access after removal; races; address spellings |
 | `bin/brute.py`, `bin/deadlinks.py`, `bin/iis.py` | Guess subdomains by DNS; links to places nobody owns; short file names on IIS |

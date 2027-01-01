@@ -31,6 +31,12 @@ STRICT = {"grpc": r"grpcweb|grpc-web-text|application/grpc-web", "ws": r"new Web
 SRX = {k: re.compile(STRICT[k]) if k in STRICT else RX[k] for k in SCRIPT}
 
 
+def entries(f):
+    """Requests in a browser recording. A damaged file is named and left out, it must not stop the rest."""
+    try: return json.loads(pathlib.Path(f).read_text(encoding="utf-8-sig", errors="replace"))["log"]["entries"]
+    except (ValueError, KeyError, TypeError): print(f"WARNING: {pathlib.Path(f).name} is not a complete recording (HAR): NOT tested, save it again"); return []
+
+
 def signals(T):
     """{signal: (times seen, example)} from recon output, browser HAR files and saved scripts (at most 80 MB)."""
     t = bb.Target(T / "scope.txt"); n = collections.Counter(); ex = {}
@@ -54,7 +60,7 @@ def signals(T):
             continue
         with open(f, errors="replace") as fh: urls |= set(re.findall(r"https?://[^\s\"\\<>]{4,300}", fh.read(60_000_000)))
     for f in T.glob("private/*.har"):
-        for e in json.load(open(f))["log"]["entries"]:
+        for e in entries(f):
             urls.add(e["request"]["url"])
     shapes = {}  # one address per host and path shape is enough
     for u in urls:

@@ -13,6 +13,7 @@ LESSONS = [json.loads(l) for l in _L.read_text().splitlines() if l.strip()] if _
 
 
 def group(host):
+    if os.environ.get("BB_TOTAL"): return "all"  # the policy counts all hosts together: one limit for everything
     return GROUPS.get(host.split(":")[0].lower(), host)
 
 
