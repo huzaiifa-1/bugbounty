@@ -28,10 +28,11 @@ def main():
     if not T.is_dir(): sys.exit(f"no folder {T}")
     F = rows(T / "findings.jsonl"); V = {}
     for v in rows(T / "verdicts.jsonl"): V.setdefault((v["id"], v["asset"]), []).append(v)
+    C = {(x[2], x[3]): x[0] for x in (l.split("\t") for l in (T / "recon/confirm.tsv").read_text().splitlines()) if len(x) > 3} if (T / "recon/confirm.tsv").exists() else {}  # second look by confirm.py
     last = lambda f: V.get((f["id"], f["asset"]), [{"state": f.get("status", "candidate")}])[-1]["state"]
     if len(a) == 1:
         for n, f in sorted(enumerate(F, 1), key=lambda x: x[1]["sev"]):
-            if last(f) in ("candidate", "proven"): print(f"#{n} {f['sev']} {last(f):9} {f['id']} {f['asset'][:110]} | {f['evidence'][:110]}")
+            if last(f) in ("candidate", "proven"): print(f"#{n} {f['sev']} {last(f):9} {C.get((f['id'], f['asset']), '-'):15} {f['id']} {f['asset'][:110]} | {f['evidence'][:110]}")
         import collections; return print(dict(collections.Counter(map(last, F))) or "no findings recorded")
     if a[1] == "add":
         if len(a) != 6 or not re.fullmatch(r"P[1-5]", a[3]): sys.exit(__doc__)

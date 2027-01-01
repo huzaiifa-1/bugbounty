@@ -45,3 +45,5 @@ General rules only: no program names here. Results by program are in `HISTORY.md
 20. Removal is not one test but three: after the removal, after the owner used the object again, and with every kind of key.
 21. Try the protecting field wrong AND left out. Code often checks only what it receives.
 22. Tools that were never tested fail on the day they are needed: the browser part from the system packages did not even start. Each new tool gets a vulnerable and a safe page in the lab.
+23. A public database can leave out answers: asked for one exact version, the flaw database gave 9 of 28 flaws. Test every source with a case whose answer is known.
+24. A warning that also appears when all is well is soon ignored. Count only what was really blocked or left out.

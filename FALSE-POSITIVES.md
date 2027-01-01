@@ -5,6 +5,8 @@ Read before calling anything proven. Each line names the control that settles it
 |---|---|---|
 | Secret file answers 200 | Catch-all page | Made-up path on the same host; match the content, not the status |
 | Old version, known flaw | Banner lies, or the distribution fixed it without a new number | Advisory plus a harmless behaviour check |
+| Scanner says "critical CVE" | Its template only compares the version number | Read the template: does it look for behaviour? `bin/confirm.py` leaves such hits out |
+| Everything is refused for account B | B's login has expired | A page that only signed-in users see, asked with the same login |
 | Our text comes back | Reflection, not script | Script runs in a real browser; look at content type and CSP |
 | Script runs, but only for us | Self-XSS | Second account or a link that a victim opens |
 | CORS copies any origin | Nothing private, or login is in a header | Signed-in cross-site read of our own private data |

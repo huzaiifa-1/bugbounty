@@ -107,7 +107,7 @@ def main():
             # 2 script injection: one request per name that the page's code touches, plus the names it already had
             for i in [i for i in range(len(names)) if i in used or names[i] in have] + [99]:
                 v = B.open(full({names[i]: X(i)}) if i != 99 else full({}, "#" + X(99)) if stay else base + "#" + X(99)); where = names[i] if i != 99 else "#"
-                if str(i) in v["hit"]: say("CANDIDATE", u, where, "our script ran"); t.finding("CLI-XSS-DOM" if v["sinks"] else "CLI-XSS", "P3", f"{base} {where}", "our harmless function ran in the page", "repeat by hand in a normal browser; read the CSP; show harm on our own account")
+                if str(i) in v["hit"]: say("CANDIDATE", u, where, "our script ran"); t.finding("CLI-XSS-DOM" if v["sinks"] else "CLI-XSS", "P3", f"{base} {where}", "our harmless function ran in the page", "repeat by hand in a normal browser; read the CSP; show harm on our own account", full({}) if not any(SECRET.search(k) for k in have) else base)
                 elif raw := [x for x in v["sinks"] if "<img" in x or x.startswith(("eval", "setT", "setI", "src"))]: say("SINK", u, where, raw[0])
                 elif v["sinks"]: n["reached the page escaped"] += 1
                 elif v["status"] in bb.BLOCK and v["status"] != first: n["blocked value"] += 1; print("BLOCKED  ", base, where, v["status"])
@@ -115,10 +115,10 @@ def main():
             for i, p in enumerate(names):
                 if not URLISH.search(p) or not (p in have or i in used or p in a.params.split(",")): continue
                 if any(top and urlsplit(x).hostname == EVIL for x, top, *_ in B.open(full({p: f"https://{EVIL}/"}))["seen"]): say("REDIRECT", u, p, "the browser left for our address"); t.finding("CLI-REDIRECT", "P5", f"{base} {p}", "page sends the visitor to any address", "low alone: use it in a login or token flow")
-                if "77" in B.open(full({p: "javascript:zqrun(77)//zqd9"}))["hit"]: say("CANDIDATE", u, p, "a javascript: address ran"); t.finding("CLI-XSS-DOM", "P3", f"{base} {p}", "javascript: address ran in the page", "repeat by hand; does it need a click?")
+                if "77" in B.open(full({p: "javascript:zqrun(77)//zqd9"}))["hit"]: say("CANDIDATE", u, p, "a javascript: address ran"); t.finding("CLI-XSS-DOM", "P3", f"{base} {p}", "javascript: address ran in the page", "repeat by hand; does it need a click?", full({}) if not any(SECRET.search(k) for k in have) else base)
             # 4 prototype pollution
             for k, q in (("query", "?__proto__[zqp]=zq1&__proto__.zqp=zq1&constructor[prototype][zqp]=zq1"), ("#", "#__proto__[zqp]=zq1&constructor[prototype][zqp]=zq1")):
-                if B.open(base + q, "({}).zqp")["ask"] == "zq1": say("POLLUTION", u, k, "Object.prototype was changed"); t.finding("CLI-PROTO", "P4", f"{base} {k}", "address changes Object.prototype", "find a gadget: without one this is not a report")
+                if B.open(base + q, "({}).zqp")["ask"] == "zq1": say("POLLUTION", u, k, "Object.prototype was changed"); t.finding("CLI-PROTO", "P4", f"{base} {k}", "address changes Object.prototype", "find a gadget: without one this is not a report", full({}) if not any(SECRET.search(k) for k in have) else base)
         stopped = B.stopped; B.b.close()
     t.ran("CLI-XSS-DOM CLI-PROTO CLI-POSTMSG CLI-REDIRECT SEC-FEEDBACKTOOLS", f"{n['pages']} pages in a browser, {dict(n)}", n["pages"])
     print("total:", dict(n), "| writes stopped in the browser:", stopped, "| over the limit, NOT tested:", left)

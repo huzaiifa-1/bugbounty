@@ -55,6 +55,79 @@ mkdir -p "$W/pl/recon/jsall"; cp "$W/scope.txt" "$W/pl/"; echo '{"url":"http://1
 mkdir "$W/js2"; printf 'a\tjs\thttp://127.0.0.1:5099/app.js\n' > "$W/js2/index.tsv"; echo 'f("/api/stats");f("/api/hidden");f("/api/deleteAll");f("/api/people");f("https://evil.example/api/x")' > "$W/js2/a.js"
 ../bin/apiopen.py "$W/scope.txt" "$W/js2" "$W/ao.jsonl" > "$W/ao.log"; want 'PERSONAL-LIKE .*/api/people.*email' "$W/ao.log" apiopen-personal; want '^3 addresses' "$W/ao.log" apiopen-skips; grep -q 'Zed@' "$W/ao.log" "$W/ao.jsonl" && echo "WRONG apiopen stored a value" >> "$W/out.r"
 wait $(jobs -p | grep -v "^$P$")
+only() { [ "$1" = "$2" ] && echo "ok $3" >> "$W/out.r" || echo "WRONG $3: wanted $1, got $2" >> "$W/out.r"; }
+workflow() {
+mkdir -p "$W/wg"; { sed 's/^- Automation allowed (yes\/no):.*/- Automation allowed (yes\/no): yes/; s/^- Rate limit:.*/- Rate limit: 5/; s/^- Excluded bug classes:.*/- Excluded bug classes: none/' ../TARGET_TEMPLATE.md; } > "$W/wg/TARGET.md"; head -c 900 ../README.md > "$W/wg/policy.txt"; echo '# nothing excluded' > "$W/wg/exclude.txt"
+# the workflow: outdated versions, second look, feature scripts, the runner
+mkdir -p "$W/nvd" "$W/ov/recon/jsall"; cp "$W/scope.txt" "$W/ov/"; python3 - "$W/nvd" <<'P'
+import json, sys
+def c(i, m, vec="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", op=None, kev=""):
+    n = [{"operator": "OR", "negate": False, "cpeMatch": [{"vulnerable": True, "criteria": f"cpe:2.3:a:f5:nginx:{m.pop('v', '*')}:{m.pop('u', '*')}:*:*:*:*:*:*", **m}]}]
+    if op: n.append({"operator": "OR", "negate": False, "cpeMatch": [{"vulnerable": False, "criteria": "cpe:2.3:o:x:y:-:*:*:*:*:*:*:*"}]})
+    return {"cve": {"id": i, "vulnStatus": "Analyzed", "configurations": [{"nodes": n, **({"operator": op} if op else {})}], "metrics": {"cvssMetricV31": [{"type": "Primary", "cvssData": {"baseScore": 9.1, "vectorString": vec}}]}, "cisaExploitAdd": kev, "descriptions": [{"lang": "en", "value": "text " + i}]}}
+R = lambda a, b: {"versionStartIncluding": a, "versionEndExcluding": b}
+json.dump({"vulnerabilities": [c("CVE-1-1", R("1.0", "1.20.1"), kev="2026-01-01"), c("CVE-1-2", R("1.0", "1.18.0")), c("CVE-1-3", {}), c("CVE-1-4", R("1.0", "1.20"), "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"), c("CVE-1-5", R("1.0", "1.20"), "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"),
+    c("CVE-1-6", R("1.0", "1.20"), op="AND"), c("CVE-1-7", {"v": "1.18.0", "u": "rc1"}), c("CVE-1-8", {"v": "1.18.0"}), c("CVE-1-9", R("1.18.5", "1.20"))]}, open(sys.argv[1] + "/f5_nginx.json", "w")); json.dump({"vulnerabilities": []}, open(sys.argv[1] + "/nginx_nginx.json", "w"))
+json.dump([{"cycle": "1.18", "eol": "2021-04-20", "latest": "1.18.0"}, {"cycle": "1.31", "eol": False, "latest": "1.31.11"}], open(sys.argv[1] + "/eol-nginx.json", "w"))
+json.dump({"jquery": {"vulnerabilities": [{"below": "3.5.0", "severity": "medium", "identifiers": {"CVE": ["CVE-2-1"], "summary": "x"}}], "extractors": {"filecontent": ["/\\*!? jQuery v(§§version§§)"]}}}, open(sys.argv[1] + "/retire.json", "w"))
+P
+printf '%s\n' '{"url":"http://127.0.0.1:5099/","webserver":"nginx/1.18.0","tech":["Nginx:1.18.0","PHP","Microsoft ASP.NET:4.0.30319"]}' '{"url":"http://127.0.0.1:5099/b","webserver":"nginx/1.18.0 (Ubuntu)"}' '{"url":"http://127.0.0.1:5099/c","webserver":"nginx/1.31.11"}' > "$W/ov/recon/live.jsonl"
+echo '/*! jQuery v3.4.1 | (c)' > "$W/ov/recon/jsall/a.js"; echo '/*! jQuery v3.7.1 | (c)' > "$W/ov/recon/jsall/b.js"; printf 'a\tjs\thttp://127.0.0.1:5099/a.js\nb\tjs\thttp://127.0.0.1:5099/b.js\n' > "$W/ov/recon/jsall/index.tsv"
+BB_NVD="$W/nvd" ../bin/oldver.py "$W/ov" > "$W/ov.log" 2>&1; BB_NVD="$W/nvd" ../bin/oldver.py "$W/ov" --scripts > "$W/ol.log" 2>&1; VT="$W/ov/recon/oldver.tsv"
+only "CVE-1-1 CVE-1-6 CVE-1-8" "$(grep -v DISTRO "$VT" | grep -o 'CVE-1-.' | sort -u | tr '\n' ' ' | sed 's/ $//')" oldver-only-what-fits; want '^EXPLOITED.*nginx.1.18.0.CVE-1-1' "$VT" oldver-exploited-first; want 'SPECIAL-SETUP.*CVE-1-6' "$VT" oldver-setup; want 'MAYBE-FIXED-BY-DISTRO.*CVE-1-1' "$VT" oldver-distro
+only 0 "$(grep -c '1\.31\.11' "$VT")" oldver-new-version-quiet; want 'no support since 2021' "$W/ov.log" oldver-support; want 'version hidden, NOT checked: PHP' "$W/ov.log" oldver-hidden; grep -q 'Traceback\|4\.0\.30319' "$W/ov.log" && echo "WRONG oldver: $(tail -3 "$W/ov.log")" >> "$W/out.r" || echo "ok oldver-dotnet-number" >> "$W/out.r"
+only 1 "$(grep -c '^LIBRARY.*jquery.3.4.1.CVE-2-1' "$W/ov/recon/oldlib.tsv")" oldlib-old; only 0 "$(grep -c '3\.7\.1' "$W/ov/recon/oldlib.tsv")" oldlib-new-quiet
+mkdir -p "$W/cf/recon"; cp "$W/scope.txt" "$W/cf/"; python3 - "$H" > "$W/cf/findings.jsonl" <<'P'
+import json, sys; H = sys.argv[1]
+for i, a, tool, url in (("EXPOSED-FILE", "/ex/dump.sql", "expo.py", 0), ("EXPOSED-FILE", "/ca/dump.sql", "expo.py", 0), ("EXPOSED-FILE", "/nothing.sql", "expo.py", 0), ("EXPOSED-FILE", "/bl/a.sql", "expo.py", 0), ("CLI-XSS", "/v/reflect", "inject.py", "?x=bob"), ("CLI-XSS", "/s/reflect", "inject.py", "?x=bob"), ("CLI-CORS", "/cors", "sweep.py", 0)):
+    print(json.dumps({"id": i, "sev": "P3", "asset": f"{H[7:]}{a} [x]" if url else H + a, "evidence": "e", "todo": "t", "status": "candidate", "tool": tool, **({"url": H + a + url} if url else {})}))
+P
+BB_QUIET=1 ../bin/confirm.py "$W/cf" > "$W/cf.log" 2>&1; for x in 'HOLDS .*/ex/dump' 'SAME-AS-MADE-UP .*/ca/' 'GONE .*/nothing' 'BLOCKED .*/bl/' 'AGAIN .*/v/reflect' 'NOT-AGAIN .*/s/reflect' 'BY-HAND .*CORS'; do want "^$x" "$W/cf.log" "confirm-${x%% *}"; done; ../bin/verdict.py "$W/cf" > "$W/cf2.log"; want 'SAME-AS-MADE-UP EXPOSED-FILE' "$W/cf2.log" verdict-shows-second-look
+printf 'id: a\nhttp:\n  - method: GET\n    x: "compare_versions(version)"\n' > "$W/ver.yaml"; printf '%s\n' '{"template-id":"CVE-2026-1","template-path":"'"$W"'/ver.yaml","info":{"severity":"critical","name":"n"},"matched-at":"'"$H"'/"}' '{"template-id":"x-panel","info":{"severity":"high","name":"n"},"matched-at":"'"$H"'/p"}' '{"template-id":"y","info":{"severity":"high"},"matched-at":"https://evil.example/"}' > "$W/nu.jsonl"
+mkdir "$W/nu"; cp "$W/scope.txt" "$W/nu/"; BB_QUIET=1 ../bin/confirm.py "$W/nu" import "$W/nu.jsonl" > "$W/nu.log"; only 1 "$(grep -c . "$W/nu/findings.jsonl")" import-one-real-candidate; want "version only, no finding': 1" "$W/nu.log" import-version-only; want "out of scope, dropped': 1" "$W/nu.log" import-scope
+mkdir -p "$W/fe/private/roles"; cp "$W/scope.txt" "$W/fe/"; echo 'Cookie: sid=a' > "$W/fe/private/roles/a.txt"; echo 'Cookie: sid=b' > "$W/fe/private/roles/b.txt"
+python3 - "$H" > "$W/fe/private/a.har" <<'P'
+import json, sys; H = sys.argv[1]; E = []
+def r(m, u, body=None, t="application/json"): E.append({"request": {"method": m, "url": H + u, "headers": [{"name": "Cookie", "value": "sid=a"}], **({"postData": {"mimeType": t, "text": body}} if body else {})}})
+for k in ("fv", "fs"):
+    for x in ("doc/1001", "bill/1001", "list/1001", "me/1"): r("GET", f"/{k}/{x}?token=SEKRET")
+    r("GET", f"/{k}/name"); r("PATCH", f"/{k}/name", '{"name": "second", "etag": "right", "note": "\\": true"}')
+r("POST", "/fv/graphql", '{"operationName":"DeleteTeam","query":"mutation DeleteTeam{x}","variables":{}}'); r("POST", "/fv/upload", "--x\r\nfilename=", "multipart/form-data; boundary=x"); r("DELETE", "/fv/doc/1001"); print(json.dumps({"log": {"entries": E}}))
+P
+../bin/feature.py "$W/fe" > "$W/fe.log" 2>&1; for d in "$W/fe/private/features"/*/; do python3 "$d/test.py"; python3 "$d/test.py" --run; done > "$W/fe2.log" 2>&1
+want '^CANDIDATE .*/fv/bill/1001: account b' "$W/fe2.log" ftest-other-account; want '^CANDIDATE .*/fv/doc/1001/comments: open for b' "$W/fe2.log" ftest-neighbour; only 0 "$(grep -c '^CANDIDATE.*/fs/' "$W/fe2.log")" ftest-safe-quiet; want '^same for all .*/fv/list' "$W/fe2.log" ftest-same-for-all; only 2 "$(grep -c '^CANDIDATE' "$W/fe2.log")" ftest-only-two
+only 3 "$(grep -c 'cases: by hand' "$W/fe2.log")" ftest-by-hand; grep -q 'SEKRET\|Traceback\|WARNING' "$W/fe2.log" && echo "WRONG ftest: $(grep -m2 'SEKRET\|Traceback\|WARNING' "$W/fe2.log")" >> "$W/out.r" || echo "ok ftest-no-values" >> "$W/out.r"
+for k in fv fs; do S=$(grep -l "/$k/name" "$W/fe/private/features"/*/test.py | head -1); N=$(python3 "$S" | sed -n "s/^  write \([0-9]*\): PATCH .*\/$k\/name.*/\1/p"); python3 "$S" --write "$N" wrong-etag > "$W/w1$k.log" 2>&1; python3 "$S" --write "$N" without-etag > "$W/w2$k.log" 2>&1; done
+want '409' "$W/w1fv.log" ftest-wrong-refused; want 'CHANGED' "$W/w2fv.log" ftest-left-out-accepted; want '409' "$W/w2fs.log" ftest-left-out-refused; want 'did not change' "$W/w2fs.log" ftest-no-effect-said
+echo 'Cookie: sid=old' > "$W/fe/private/roles/b.txt"; python3 "$(grep -l /fv/bill "$W/fe/private/features"/*/test.py | head -1)" --run > "$W/fe3.log" 2>&1; want 'WARNING: account b was not seen signed in' "$W/fe3.log" ftest-expired-login
+echo '# mine' >> "$S"; ../bin/feature.py "$W/fe" > "$W/fe.log" 2>&1; want 'test.py was edited' "$W/fe.log" feature-keeps-edits; grep -q '^# mine' "$S" && echo "ok feature-kept" >> "$W/out.r" || echo "WRONG feature overwrote a script" >> "$W/out.r"
+# the runner itself, with stand-ins for the outside programs
+mkdir -p "$W/stub"; for x in subfinder gau dnsx trufflehog; do printf '#!/bin/sh\nexit 0\n' > "$W/stub/$x"; done; printf '#!/bin/sh\necho %s/v/orm?name=grape\necho %s/ex/dump.sql\necho "%s/x?token=SEKRET"\n' "$H" "$H" "$H" > "$W/stub/waybackurls"
+printf '#!/bin/sh\necho "{\\"url\\":\\"%s/\\",\\"status_code\\":200,\\"tech\\":[\\"Nginx:1.18.0\\"]}"\n' "$H" > "$W/stub/httpx"; printf '#!/bin/sh\necho "{\\"request\\":{\\"method\\":\\"GET\\",\\"endpoint\\":\\"%s/v/reflect?name=bob\\"}}"\n' "$H" > "$W/stub/katana"
+printf '#!/bin/sh\ncase "$*" in *exposures*) echo "{\\"template-id\\":\\"lab-sql\\",\\"info\\":{\\"severity\\":\\"high\\",\\"name\\":\\"n\\"},\\"matched-at\\":\\"%s/ca/dump.sql\\"}";; esac\n' "$H" > "$W/stub/nuclei"; chmod +x "$W/stub"/*
+HU="../bin/hunt.py $W/hu/"; export BB_NVD="$W/nvd" BB_QUIET=1 NU_SECS=5 HIDDEN=2 PAGES=2
+PATH="$W/stub:$PATH" $HU new > "$W/hu.log" 2>&1; want '^made ' "$W/hu.log" hunt-new; PATH="$W/stub:$PATH" $HU go > "$W/hu.log" 2>&1; want 'scope.txt has no rule' "$W/hu.log" hunt-needs-scope; cp "$W/scope.txt" "$W/hu/"
+PATH="$W/stub:$PATH" $HU go names > "$W/hu.log" 2>&1; PATH="$W/stub:$PATH" $HU step live > "$W/hu1.log" 2>&1; want 'not allowed by the policy' "$W/hu1.log" hunt-no-permission-no-contact; [ -e "$W/hu/recon/live.jsonl" ] && echo "WRONG hunt touched the target" >> "$W/out.r" || echo "ok hunt-nothing-sent" >> "$W/out.r"
+sed 's/^- Automation allowed (yes\/no):.*/- Automation allowed (yes\/no): yes/' ../TARGET_TEMPLATE.md > "$W/hu/TARGET.md"; PATH="$W/stub:$PATH" $HU step live > "$W/hu1.log" 2>&1; want 'NOT ready' "$W/hu1.log" hunt-gate
+cp "$W/wg/TARGET.md" "$W/wg/policy.txt" "$W/wg/exclude.txt" "$W/hu/"; echo "$H" > "$W/hu/recon/subs.txt"; printf '%s\n' "$H/v/orm?name=grape" "$H/ex/dump.sql" "$H/x?token=SEKRET" > "$W/hu/recon/wayback.txt"; echo 127.0.0.1:5099 > "$W/hu/recon/scan.txt"
+python3 - "$W/hu/hunt.json" <<'P'
+import json, sys; json.dump({k: {"state": "done"} for k in ("names", "owners")}, open(sys.argv[1], "w"))
+P
+PATH="$W/stub:$PATH" timeout 200 $HU go > "$W/hu.log" 2>&1; want 'x. 15 plan' "$W/hu.log" hunt-runs-to-the-plan; want '^SAME-AS-MADE-UP.*ca/dump' "$W/hu/recon/confirm.tsv" hunt-false-hit-seen; want 'HOLDS.*ex/dump.sql|AGAIN.*(orm|reflect)' "$W/hu/recon/confirm.tsv" hunt-real-hit-kept; want 'candidates wait' "$W/hu.log" hunt-waits-for-judgement
+grep -rq SEKRET "$W/hu/recon/archive.private.txt" "$W/hu.log" && echo "WRONG hunt shows an archived token" >> "$W/out.r" || echo "ok hunt-hides-tokens" >> "$W/out.r"; want 'EXPLOITED.*Nginx' "$W/hu/TECH.md" hunt-tech-page; echo x > "$W/hu/recon/STOP"; PATH="$W/stub:$PATH" $HU step crawl > "$W/hu1.log" 2>&1; want 'STOP is set' "$W/hu1.log" hunt-stop
+$HU done judge "I looked at everything" > "$W/hu1.log" 2>&1; want 'ticked off by its files' "$W/hu1.log" hunt-no-false-tick; unset BB_NVD BB_QUIET
+python3 - > "$W/odd.log" 2>&1 <<'P'
+import sys; sys.path.insert(0, "../bin"); import hunt
+good = ["iis: 0 IIS sites: 0 leak short names, 0 do not, 0 blocked or silent (NOT clean)", "deadlinks: 1 pages (0 blocked or silent, NOT clean), 0 outside hosts", "1 checked, 0 BLOCKED and 0 without an answer (both NOT clean), 0 hits", "total: {} | over the limit, NOT tested: 0", "blocked, unstable or error, NOT clean: 0", "ok      exclude.txt lists"]
+bad = ["deadlinks: 9 pages (2 blocked or silent, NOT clean)", "1 checked, 2 BLOCKED and 0 without an answer (both NOT clean)", "1 checked, 0 BLOCKED and 2 without an answer (both NOT clean)", "over the limit, NOT tested: 10", "blocked, unstable or error, NOT clean: 2", "WARNING: x", "version hidden, NOT checked: PHP (3)", "total: {'blocked, NOT clean': 2}", "BLOCKED   http://x"]
+print("misjudged:", [l for l in good if hunt.is_odd(l)] + [l for l in bad if not hunt.is_odd(l)])
+P
+want '^misjudged: \[\]$' "$W/odd.log" hunt-warnings
+python3 -c 'import sys; sys.path.insert(0, "../bin"); from ftest import made_up as m; b = "2147483646"
+print(m("http://127.0.0.1:5099/a/name") is None and m("https://12.x.example/a") is None and m("https://12.x.example/o/7/i/88?page=1") == f"https://12.x.example/o/7/i/{b}?page=1" and m("https://x.example/i?id=5&page=2") == f"https://x.example/i?id={b}&page=2" and m("https://x.example/i/3f2b8c1e-1111-4a2b-8c3d-0123456789ab/pdf").endswith("/ffffffff-ffff-ffff-ffff-ffffffffffff/pdf"))' > "$W/mu.log" 2>&1; want '^True$' "$W/mu.log" ftest-made-up-id
+mkdir -p "$W/hk/recon"; echo old > "$W/hk/recon/live.txt"; cp "$W/hu/scope.txt" "$W/hk/"; PATH="$W/stub:$PATH" ../bin/hunt.py "$W/hk/" step names > /dev/null 2>&1; want '^old$' "$W/hk/recon/before-hunt/live.txt" hunt-keeps-older-results
+}
+workflow & WF=$!  # side by side with the rest
 mkdir -p "$W/ma/private"; cp "$W/scope.txt" "$W/ma/"; cp match.har "$W/ma/private/a.har"; echo "AUTH-CHANGEEMAIL # test" > "$W/ma/exclude.txt"; ../bin/match.py "$W/ma" > "$W/ma.log" 2>&1; M="$W/ma/MATCH.md"
 blk() { awk -v k="$1" '/^## /{p=index($0,k)>0} p' "$M" | grep -q "\*\*$2\*\*"; }; mok() { blk "$1" "$2" && echo "ok match-$2" || echo "WRONG match: $1 should get $2"; }; mno() { blk "$1" "$2" && echo "WRONG match: $1 must not get $2" || echo "ok match-not-$2"; }
 { mok 'GET 127.0.0.1:5099/api/v1/orgs/{id}/invoices/{id}' AC-IDOR; mok 'GET 127.0.0.1:5099/api/v1/orgs/{id}/invoices/{id}' API-EXCESS; mok 'GET 127.0.0.1:5099/api/v1/orgs' AC-TENANT; mok 'GET 127.0.0.1:5099/api/v1/orgs' AUTH-JWT; mno 'GET 127.0.0.1:5099/api/v1/orgs' CLI-CSRF
@@ -108,9 +181,8 @@ printf '%s\n' '{"n":"a.corp.example","ip":"203.0.113.1","names":["*.corp.example
 { sed 's/^- Automation allowed (yes\/no):.*/- Automation allowed (yes\/no): yes/; s/^- Rate limit:.*/- Rate limit: 5/; s/^- Excluded bug classes:.*/- Excluded bug classes: none/' ../TARGET_TEMPLATE.md; } > "$W/gr/TARGET.md"; head -c 900 ../README.md > "$W/gr/policy.txt"; echo '# nothing excluded' > "$W/gr/exclude.txt"; ../bin/status.py gate "$W/gr" > "$W/gr.log"; want '^ready' "$W/gr.log" gate-ready
 if apk/test.py > "$W/apk.log"; then echo "ok apk-patterns" >> "$W/out.apk"; else echo "WRONG $(tr '\n' '|' < "$W/apk.log")" >> "$W/out.apk"; fi
 # browser flaws, races, API descriptions, ended access, refusals that carry data, and older tools that had no test
-only() { [ "$1" = "$2" ] && echo "ok $3" >> "$W/out.r" || echo "WRONG $3: wanted $1, got $2" >> "$W/out.r"; }
 for d in dm rc sp af ic; do mkdir -p "$W/$d/private"; cp "$W/scope.txt" "$W/$d/"; done
-{ for k in "dv?q=a&next=/&token=b" "ds?q=a&next=/&token=b"; do { mkdir -p "$W/dm${k%%\?*}"; cp "$W/scope.txt" "$W/dm${k%%\?*}/"; printf '%s\n' "$H/$k" "$H/bl/" | timeout 110 ../bin/dom.py "$W/dm${k%%\?*}/scope.txt" > "$W/${k%%\?*}.log" 2>&1; } & done; wait $(jobs -p | grep -v "^$P$"); }
+{ for k in "dv?q=a&next=/&token=b" "ds?q=a&next=/&token=b"; do { mkdir -p "$W/dm${k%%\?*}"; cp "$W/scope.txt" "$W/dm${k%%\?*}/"; printf '%s\n' "$H/$k" "$H/bl/" | timeout 110 ../bin/dom.py "$W/dm${k%%\?*}/scope.txt" > "$W/${k%%\?*}.log" 2>&1; } & done; wait $(jobs -p | grep -vx "$P\|$WF"); }
 for x in 'CANDIDATE .*/dv q: our script' 'CANDIDATE .*/dv #: our script' 'REDIRECT .*/dv next' 'CANDIDATE .*/dv next: a javascript' 'POLLUTION .*/dv query' 'MESSAGE .*/dv' 'LEAK .*/dv token: .*stats-zq' 'BLOCKED .*/bl/' 'writes stopped in the browser: [1-9]'; do want "$x" "$W/dv.log" "dom-$(tr -cd 'a-zA-Z#' <<< "${x:0:26}")"; done
 only 0 "$(grep -cE '^(CAND|SINK|REDI|POLL|MESS|LEAK|Trace)' "$W/ds.log")" dom-safe-page-quiet; want 'reached the page escaped' "$W/ds.log" dom-safe-was-tested
 for k in v s; do printf 'POST %s/race/%s\nX-A: 1\n\nx=1\n' "$H" $k > "$W/rc/$k.txt"; ../bin/race.py "$W/rc/scope.txt" "$W/rc/$k.txt" --own > "$W/rc$k.log" 2>&1; done
@@ -136,4 +208,5 @@ printf '%s\n' "$H/ip/v" "$H/ip/s" | ../bin/iptrust.py "$W/ic/../ro/scope.txt" > 
 printf '%s\n' "$H/echo/v" "$H/echo/s" | ../bin/echoes.py "$W/scope.txt" > "$W/ec.log"; want '^RAW 200 .*/echo/v q' "$W/ec.log" echoes-raw; only 1 "$(grep -c '^RAW ' "$W/ec.log")" echoes-only-one
 echo "$H/wpv" | ../bin/wp.py "$W/mc/scope.txt" > "$W/wq.log"; want '1 sites, 1 run WordPress' "$W/wq.log" wp-seen; want 'WP-DEBUGLOG' "$W/wq.log" wp-log
 printf '%s\n' "$H/x?next=/a&id=12&utm_source=z" "$H/x?next=/b&id=13" "$H/i.png?id=1" "https://evil.example/?url=http://x" | ../bin/params.py "$W/scope.txt" -o "$W/pa.tsv" > "$W/pa.log"; want 'redirect' "$W/pa.tsv" params-redirect; want 'object-id' "$W/pa.tsv" params-id; cut -f4,5 "$W/pa.tsv" | grep -qE 'utm_|evil|png'  && echo "WRONG params kept noise: $(cat "$W/pa.tsv")" >> "$W/out.r" || echo "ok params-noise" >> "$W/out.r"
+wait $WF
 grep -h WRONG "$W"/out.*; echo "$(cat "$W"/out.* | grep -c '^ok') ok, $(cat "$W"/out.* | grep -c WRONG) wrong"; ! grep -q WRONG "$W"/out.*

@@ -235,5 +235,36 @@ def wplog(): return Response("[01-Jan-2026 10:00:00 UTC] PHP Warning: x", mimety
 R.update({"dv": lambda: DOMV, "ds": lambda: DOMS, "rv/err": lambda: DOC("a") if WHO() == "a" else ({"error": "no access", "context": {"subject": "zqmark-a"}}, 422) if WHO() else ("login", 401)})
 for path, fn in R.items():
     app.add_url_rule("/" + path, path.replace("/", "_"), fn)
+# --- ftest.py: fv has the flaws, fs does not. confirm.py: /ca/ answers every address the same way
+FT = {"fv": "first", "fs": "first"}
+
+
+@app.route("/<any(fv,fs):k>/<any(doc,bill,list,me):what>/<i>")
+@app.route("/<any(fv,fs):k>/<any(doc,bill,list,me):what>/<i>/<sub>")
+def ft(k, what, i, sub=""):
+    w = WHO()
+    if what == "me": return DOC(w) if w else ("login", 401)
+    if what == "list": return json.dumps({"countries": ["one", "two", "three", "four"]})
+    if i != "1001": return "none", 404
+    if not w: return "login", 401
+    if w != "a" and k == "fs" or w != "a" and what == "doc" and sub != "comments": return "no", 403
+    if sub and sub != "comments": return "none", 404
+    return json.dumps({"id": 1001, "kind": what + sub, "text": "private words of the owner zqmark-a"})
+
+
+@app.route("/<any(fv,fs):k>/name", methods=["GET", "PATCH"])
+def ftname(k):
+    if WHO() != "a": return "no", 403
+    if request.method == "PATCH":
+        d = request.get_json()
+        if "etag" in d and d["etag"] != "right" or k == "fs" and "etag" not in d: return "changed by somebody else", 409
+        FT[k] = d["name"]
+    return json.dumps({"name": FT[k], "about": "a page that only the owner can read"})
+
+
+@app.route("/ca/<path:p>")
+def catchall(p): return "<html><body>Welcome to our shop, please choose a product</body></html>"
+
+
 if __name__ == "__main__":
     app.run("127.0.0.1", 5099, threaded=True)

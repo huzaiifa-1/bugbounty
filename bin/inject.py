@@ -290,7 +290,7 @@ def main():
                         try:
                             for c, how in run(p, [one], a.time):
                                 found.append((c, how))
-                                t.finding(*SEV[c], where, how, "prove the 'valid only if' line of " + SEV[c][0])
+                                t.finding(*SEV[c], where, how, "prove the 'valid only if' line of " + SEV[c][0], p.url)
                         except Blocked as e:  # a filter refused this kind of probe: leave that kind, go on only if the plain page is still served
                             shut[one] = str(e)
                             if "429" in str(e) or "503" in str(e): raise

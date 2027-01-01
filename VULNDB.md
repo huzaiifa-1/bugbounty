@@ -77,6 +77,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: unpublished content is returned logged out
 - False positive: 401 or 400 rest_invalid_param is correct behaviour.
 
+### WP-LISTING: Upload folder shows its list of files
+**CHAIN** · P4-P5 (est) · run when: wordpress found
+- Steps: Open /wp-content/uploads/ and look at names only: exports, invoices, backups, form uploads. Open one file at most, and only when the name says it is not personal.
+- Valid only if: A private file is listed and opens without a login
+- False positive: List of public pictures
+
 ## Access control
 
 ### AC-IDOR: IDOR read, change or delete
@@ -1644,6 +1650,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Steps: A folder named log or logs answers 403 while its neighbour answers 404: ask for a few names of the last days, in the style of the app (logFile_DDMMYY.txt, app-YYYY-MM-DD.log, error_log). At most 30 names, first 3,000 bytes. ⚠️ Found tokens: do not use them; report that they are there.
 - Valid only if: A public log with session tokens, personal data or keys
 - False positive: Empty log; no private content
+
+### EXPOSED-FILE: Open backup, configuration, log or debug page
+**REPORT** · P1-P4 (est) · run when: always
+- Steps: bin/expo.py, bin/sweep.py and nuclei look for the usual names; bin/confirm.py asks again with a made-up name in the same folder. Open it once by hand, read only as much as shows what it is. Never use a key or password from it.
+- Valid only if: The real file with secrets, source code or private data, and the made-up name beside it answers differently
+- False positive: Catch-all page; sample file; public on purpose; empty or only public values
 
 ## DNS
 

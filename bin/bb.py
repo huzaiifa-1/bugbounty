@@ -123,15 +123,15 @@ class Target:
         with open(self.dir / "runs.jsonl", "a") as f:
             f.write(json.dumps({"time": datetime.datetime.now().isoformat(timespec="seconds"), "tool": pathlib.Path(sys.argv[0]).name, "ids": ids.split(), "ok": bool(ok), "note": note}) + "\n")
 
-    def finding(self, vid, sev, asset, evidence, todo):
-        """Record once. P1-P3 also raise a desktop alert. Everything starts as a candidate."""
+    def finding(self, vid, sev, asset, evidence, todo, url=None):
+        """Record once. P1-P3 also raise a desktop alert. Everything starts as a candidate. url: the full address, so that confirm.py can ask again."""
         with self._lock:
             if (vid, asset) in self._seen:
                 return
             self._seen.add((vid, asset))
             noise = next((l["why"] for l in LESSONS if l["id"] == vid and re.search(l["rx"], asset)), None)  # bin/verdict.py lesson
             row = {"time": datetime.datetime.now().isoformat(timespec="seconds"), "id": vid, "sev": sev,
-                   "asset": asset, "evidence": evidence, "todo": todo, "status": "candidate"}
+                   "asset": asset, "evidence": evidence, "todo": todo, "status": "candidate", "tool": pathlib.Path(sys.argv[0]).name, **({"url": url} if url else {})}
             if noise:
                 row["status"], row["todo"] = "known noise", noise
             with open(self.findings, "a") as f:
@@ -140,7 +140,7 @@ class Target:
             return print(f"[noise] {vid} {asset}: {noise}", flush=True)
         loud = sev in ("P1", "P2", "P3")
         print(f"{'[ALERT]' if loud else '[note] '} {sev} {vid} {asset}\n         {evidence}\n         next: {todo}", flush=True)
-        if loud and shutil.which("notify-send"):
+        if loud and not os.environ.get("BB_QUIET") and shutil.which("notify-send"):
             subprocess.run(["notify-send", "-u", "critical", f"{sev} {vid}", f"{asset}\n{evidence}"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=False)
 

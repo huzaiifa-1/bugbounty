@@ -52,7 +52,7 @@ How far each step may go: the two dials and the permission table in TARGET.md. A
 - [ ] R16 `bin/plan.py targets/NAME --accounts N` after recon: writes PLAN.md, the list of checks that fit this target
 - [ ] R17 `bin/routes.py targets/NAME`: hot addresses in scripts first; run again on later days to see new features
 - [ ] R18 Export a browser HAR of a full click-through as account A into `private/` (it holds the login: never share it); plan.py and roles.py read it
-- [ ] R0 Run `bin/recon.sh targets/NAME`. It covers R1-R3, R5-R7, R8 (JS only) and HT6, and raises alerts. Do the rest by hand
+- [ ] R0 Run `bin/hunt.py NAME go` (WORKFLOW.md). It covers R1-R3, R5-R7, R8 (JS only) and HT6, and raises alerts. Do the rest by hand
 - [ ] R0a Read `recon/thirdparty.tsv` and `recon/foreign.all`: outside companies and strangers are not scanned; a stranger's server behind our target's name is a dangling-address lead (DNS-DANGLING)
 - [ ] R1 Subdomains: subfinder, amass passive, crt.sh, chaos; older names from `local/` (recon.sh adds them itself). Wildcard scope and the policy allows automation: `BRUTE=20000 bin/recon.sh targets/NAME`, or `bin/brute.py` alone, guesses names by DNS with variations of known names ⚠️ not where the policy forbids brute force of any kind
 - [ ] R2 Resolve with dnsx; filter wildcard DNS; record CNAMEs
@@ -77,7 +77,7 @@ How far each step may go: the two dials and the permission table in TARGET.md. A
 - [ ] M3a Record every feature in the browser, save the HAR in `private/`, run `bin/match.py targets/NAME`: MATCH.md lists which checks fit each request, and which checks have no recorded request yet
 - [ ] M4 Mark all sinks: URL fetchers, uploads, exports/PDF, templates, webhooks, search/filter/sort, imports, AI features
 - [ ] M5 Fingerprint stack, WAF, CDN, cache and proxy layers, with versions
-- [ ] M6 Match versions to phase 9
+- [ ] M6 Match versions to phase 9: TECH.md and `recon/oldver.tsv` (`bin/oldver.py`)
 - [ ] M7 Work `recon/params.tsv` from rank 1 down; each row names the tests that fit that parameter. Skip rank 4 unless the endpoint matters
 - [ ] M8 WordPress found? `bin/wprest.py` for open plugin routes, then the `WP-*` entries. Not found? Mark them all `[-]`
 - [ ] M9 Match widgets and services in the JS to the `TECH-*` entries: Intercom and other chat, Cognito, Firebase, Supabase, S3, GraphQL, ServiceNow, Atlassian
