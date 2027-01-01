@@ -31,4 +31,6 @@ General rules only: no program names here. Results by program are in `HISTORY.md
 6. A revoked token that works once a second later is a delay. Test twice, with a fake token as control.
 7. Check early what a free account can reach. If it is refused almost everywhere, move on.
 8. Do not wait for big scans: scan look-alike sites once and drop templates that guess file names.
-9. `Allow` in the reply to an OPTIONS request shows WordPress API rights without creating anything.
+9. `Allow` in the reply to an OPTIONS request shows WordPress API rights without creating anything: `bin/wprest.py`.
+10. A listed client registration address is no finding. Ask `/authorize` with a made-up client and callback first: a strict callback list ends the lead without registering anything.
+11. A version in a script is a lead only. Check how the site is served: a framework exported as static files has no server side to attack.

@@ -603,9 +603,9 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### OAUTH-DCR: Open client registration plus weak consent
 **REPORT** · P1-P2 (est) · run when: mcp or sso found
-- Steps: Read /.well-known/oauth-authorization-server. Register one client with our own callback. Check consent for a fresh own account, cross-site consent submit, and consent reused between clients.
+- Steps: Read /.well-known/oauth-authorization-server. Before registering, open /authorize with a made-up client_id and several callbacks: if the callback is refused before the client, test the list there (exact match or look-alikes) with nothing created. Ask before registering. Register one client with our own callback. Check consent for a fresh own account, cross-site consent submit, and consent reused between clients.
 - Valid only if: Code for our second account reaches our host without consent for that client
-- False positive: Registration alone; consent page shown
+- False positive: Registration alone; consent page shown; fixed callback list with exact match
 
 ### OAUTH-LINKHIJACK: Connector link started by A, finished by B
 **REPORT** · P1-P2 (est) · run when: connector found

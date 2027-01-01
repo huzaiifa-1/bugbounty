@@ -17,6 +17,7 @@ S = {  # path: what the real thing looks like, severity
  'swagger.json': (r'"swagger"|"openapi"', 'P5'), 'swagger-ui.html': (r'[Ss]wagger UI', 'P5'), 'swagger-ui/index.html': (r'[Ss]wagger UI', 'P5'), 'swagger/v1/swagger.json': (r'"openapi"|"swagger"', 'P5'), 'openapi.json': (r'"openapi"', 'P5'), 'v2/api-docs': (r'"swagger"', 'P5'), 'v3/api-docs': (r'"openapi"', 'P5'), 'api-docs': (r'"swagger"|"openapi"', 'P5'),
  'graphiql': (r'GraphiQL', 'P5'), 'config.json': (r'(?i)"[^"]*(secret|password|api_?key|token)[^"]*"\s*:\s*"[^"]{6,}', 'P3'), 'env.js': (r'(?i)(secret|password|api_?key)', 'P4'), '.well-known/openid-configuration': (r'"issuer"', 'P5'), '.DS_Store': (r'Bud1', 'P5'),
 }
+if os.environ.get('EXPO_ONLY'): S = {p: S[p] for p in os.environ['EXPO_ONLY'].split()}  # only these paths
 done_f = os.environ.get('RESUME_FILE'); done = set(open(done_f).read().split()) if done_f and os.path.exists(done_f) else set()
 t = bb.Target(sys.argv[1]); out = open('expo.jsonl', 'a', buffering=1)
 def host(u):
