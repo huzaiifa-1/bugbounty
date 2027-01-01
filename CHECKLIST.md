@@ -12,6 +12,30 @@ Codes such as `AUTH-PRE` or `SEC-KEYS` point to `VULNDB.md`: steps, severity, wh
 Order: phases 0-2 always, then phase 3 (highest value), then the rest as the tech and features found in phase 2 call for them.
 
 ---
+## Attack loop (every feature, every target)
+How far each step may go: the two dials and the permission table in TARGET.md. An entry that says "ask first" is settled by a "yes" there.
+1. **Predict.** What does this feature trust, and what would hurt most if that is wrong? Write the worst result first, then look for the way to it.
+2. **Probe.** One harmless pair that must differ (true and false, A and B, real and made-up). No difference: change format, method, API version or route before giving up.
+3. **Prove.** Full effect on our own second account or our own data, twice, with a control.
+4. **Push.** Do not file it yet: try the next step in the table below. Highest honest impact goes in the report.
+5. **Return.** Every refused or odd answer (403, 500, slow, different length) goes on a list. Go through it again signed in, as the other role, and after each new finding.
+
+| We have | Push towards |
+|---|---|
+| Open redirect, or a passed filter | OAuth code or token sent to us; server request filter passed |
+| XSS, also self-XSS | Change of email or password, token read, staff page; self-XSS plus login CSRF or cache |
+| Object id of another account readable | Same id in write, delete, export, share, invite; then the whole tenant |
+| Server opens our address | Redirect to inside, answer visible, other scheme, metadata path |
+| File upload | Opens on the main site as a page, converter, overwrite, archive path |
+| Path traversal in the page's own call | State change, or upload that answers as JSON |
+| SQL, NoSQL or template injection | Version or computed value; then which rights it has, no data of others |
+| Token or key found | What it may do: fewest read-only calls, if the table allows use |
+| Race works once | Real value that stays: money, seats, second use of a code |
+| Low findings on the same flow | Put them in one chain before calling them low |
+
+**Plan the session in waves:** 1 wide and signed out; 2 the same signed in, two accounts; 3 everything that answered oddly; 4 chains. Stop a wave when nothing answers differently any more, not at the first finding.
+
+---
 ## Phase 0: Gate (nothing is sent to the target until all are ticked)
 - [ ] G1 Program URL and full policy text saved in the target's `TARGET.md`, with the date read
 - [ ] G2 `scope.txt` filled in, exclusions included; out-of-scope beats in-scope
@@ -20,6 +44,7 @@ Order: phases 0-2 always, then phase 3 (highest value), then the rest as the tec
 - [ ] G5 Third-party-hosted assets identified (SaaS, CDN, helpdesk): out unless the policy names them
 - [ ] G6 Test accounts made the way the policy says; two per role, two tenants where the app has tenants
 - [ ] G7 `bin/refresh.sh` run today
+- [ ] G10 Attack mode set in TARGET.md: traffic, depth and permission table, each with the policy sentence; empty boxes asked once, together
 - [ ] G9 `exclude.txt` filled from the policy, accounts the user pre-approved written in TARGET.md, then `bin/status.py gate NAME` says ready
 - [ ] G8 Program changelog, scope updates and disclosed reports read
 

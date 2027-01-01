@@ -27,7 +27,7 @@ def gate(T):
             ("automation rule answered yes or no", re.search(r"^- Automation allowed \(yes/no\): *(yes|no)", md, re.M | re.I)), ("rate limit written down", filled(md, "Rate limit")), ("excluded bug classes written down", filled(md, "Excluded")),
             ("exclude.txt lists what the policy does not pay (may say '# nothing excluded')", (T / "exclude.txt").exists() and (T / "exclude.txt").read_text().strip())]
     want = [("headers.txt, if the policy asks for a header", (T / "headers.txt").exists() or not re.search(r"^- Required header.*:[ \t]+(?!none|no\b|-|value`)\S[^:\n]*$", md, re.M | re.I)), ("plan.py knows our accounts", not acc or plan.get("accounts", 0) >= min(acc, 2)),
-            ("pre-approved section present", "## Pre-approved" in md), ("name is in private-words.txt", T.name in (R / "private-words.txt").read_text().lower() if (R / "private-words.txt").exists() else False)]
+            ("pre-approved section present", "## Pre-approved" in md), ("attack mode set (traffic T1-T3, depth D1-D3)", re.search(r"^- Traffic[^:\n]*:[ \t]*T[1-3]", md, re.M) and re.search(r"^- Depth[^:\n]*:[ \t]*D[1-3]", md, re.M)), ("name is in private-words.txt", T.name in (R / "private-words.txt").read_text().lower() if (R / "private-words.txt").exists() else False)]
     bad = 0
     for k, v in must: bad += not v; print(("ok      " if v else RED + "MISSING " + END) + k)
     for k, v in want: print(("ok      " if v else "check   ") + k)
