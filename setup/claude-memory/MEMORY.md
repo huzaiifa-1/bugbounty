@@ -1,0 +1,3 @@
+- [Bug bounty workflow](bugbounty-workflow.md) — when given a target, follow ~/bugbounty/CLAUDE.md and CHECKLIST.md
+- [Log low-severity findings](log-low-severity-findings.md) — keep a list of small info disclosures in TARGET.md; background scans on the VM are fine
+- [Android testing setup](android-testing-setup.md) — tools installed in ~/bugbounty; phone or Windows-host emulator needed for dynamic tests

@@ -1,0 +1,27 @@
+# Bug bounty workspace for Claude Code
+Tools, checklists, flaw database, lessons and a practice lab for authorised bug bounty testing. No target data is kept here.
+
+## New computer (Kali, a virtual machine or WSL)
+```
+sudo apt update && sudo apt install -y git
+git clone https://github.com/huzaiifa-1/bugbounty ~/bugbounty
+bash ~/bugbounty/setup/install.sh            # add --android for the app tools
+~/bugbounty/lab/test.sh                       # must end with 0 wrong
+cd ~/bugbounty && claude
+```
+Claude Code itself: https://code.claude.com/docs (sign in with your own account). It reads `CLAUDE.md` by itself, so nothing has to be explained again. Then just name a target.
+
+## What is where
+| File | What |
+|---|---|
+| `CLAUDE.md` | How Claude works here: steps, limits, care |
+| `CHECKLIST.md`, `vulndb.jsonl` (readable: `VULNDB.md`) | Order of testing; every check with steps, proof and false alarms |
+| `LESSONS.md`, `FALSE-POSITIVES.md` | What was paid or refused, and what fools us |
+| `bin/` | Tools. Each explains itself in its first lines |
+| `lab/` | Practice site that proves the tools still work |
+| `noauth-kit/` | The original no-login kit, already merged |
+| `setup/` | Installer and Claude's memory notes |
+
+`bin/publish.sh "what changed"` saves changes here (the owner signs in once with `gh auth login`). This repository is public: never add target data.
+
+Use these tools only on systems whose owner allows testing.

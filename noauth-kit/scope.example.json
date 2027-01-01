@@ -1,0 +1,21 @@
+{
+  "program": "example-program",
+  "policy_url": "https://example.com/security-policy",
+  "authorized": false,
+  "in_scope": ["example.com", "*.example.com"],
+  "out_of_scope": ["blog.example.com"],
+  "excluded_paths": ["/logout"],
+  "max_rps": 2,
+  "headers": {"X-Bug-Bounty": "your-handle"},
+  "allow": {
+    "active_probes": true,
+    "automated_scanners": false,
+    "port_scan": false,
+    "out_of_band": false,
+    "form_submit": false,
+    "file_upload": false,
+    "chatbot_testing": false
+  },
+  "proxy": "",
+  "proxy_ca": ""
+}

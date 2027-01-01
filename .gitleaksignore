@@ -1,0 +1,3 @@
+# Made-up values that the practice sites need
+lab/app.py:generic-api-key:69
+noauth-kit/tests/lab.py:aws-access-token:15

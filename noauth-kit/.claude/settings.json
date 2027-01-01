@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "deny": ["Edit(./scope.json)", "Edit(./.claude/**)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit|mcp__.*",
+        "hooks": [
+          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/scope_guard.py" }
+        ]
+      }
+    ]
+  }
+}
