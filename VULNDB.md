@@ -127,6 +127,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: account B reads a record that belongs to account A
 - False positive: The server limits the list to the caller. An empty 200 proves nothing.
 
+### AC-LISTITEM: List is refused but every item opens by number
+**REPORT** · P3-P4 (est) · run when: always considered
+- Steps: Low role in our own team: list refused or only with a filter? Open single items by id, also export, search, print and status routes. Take the ids from our owner account, no counting through.
+- Valid only if: Low role reads items of our own team that its list, screen or the help page says it may not see
+- False positive: Help page allows it; only items the role made itself
+
 ### AC-BATCH: IDs checked once but not for every item in a list
 **REPORT** · P1-P3 (est) · run when: api or tenant found
 - Steps: Send [own id, B's id] in bulk, export, compare and share calls; also ids=1,2 and repeated ids.
@@ -407,6 +413,18 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: short OTP can really be guessed, or SMS costs money
 - False positive: HackerOne lists most rate-limit reports as ineligible.
 
+### AUTH-SHAREDLIMIT: One visitor uses up a limit that everybody shares
+**CHAIN** · P3-P4 (est) · run when: login found
+- Steps: Code or own copy: what does the limit count by? REMOTE_ADDR behind a proxy is the proxy, so all visitors share one counter. Fill it on our own copy, then ask as another client. Live target: NEVER fill it, real users would be blocked; at most 3 requests and read the remaining-limit header from two own networks.
+- Valid only if: Second network sees the counter that the first one lowered, on sign-up, reset or login
+- False positive: Counter per client; limit at the CDN; policy excludes rate limits or denial of service
+
+### AUTH-LOCKOUT: Strangers can lock an account out
+**SKIP** · P4-P5 (est) · run when: login found
+- Steps: Own account only: wrong guesses up to the limit without a session, then the right password from another network. Also the reverse: is one guess on each of a few own accounts ever slowed?
+- Valid only if: Right password refused because of a stranger's guesses, and the policy accepts it
+- False positive: Mostly excluded; lock only for the guessing address; a code by email still lets the owner in
+
 ### AUTH-ENUM: Account enumeration
 **CHAIN** · P4-P5 (VRT) · run when: login, reset, signup
 - Steps: Compare response, length, time for a known and unknown address you own.
@@ -427,7 +445,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### AUTH-CONFIRM: No password asked for sensitive change
 **CHAIN** · P4-P5 (VRT) · run when: settings
-- Steps: Delete account and change email or password without the current password.
+- Steps: Delete account and change email or password without the current password. The current-password field itself: is guessing slowed down there as it is at login? At most 20 tries on our own account.
 - Valid only if: combined with CSRF or XSS to take the account
 - False positive: Alone: account deletion P4, others P5.
 
@@ -785,7 +803,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### BL-EMAILABUSE: Company sends our text to any address
 **REPORT** · P3-P4 (est) · run when: email or share found
-- Steps: Invite or share to our own second mailbox with a link and HTML in name or message.
+- Steps: Invite or share to our own second mailbox with a link and HTML in name or message. Receipts and invoices count too: a free item (price 0) or a 100% discount makes each mail cost nothing. Own second mailbox, at most 5 mails. Does one shared mail quota also carry password resets?
 - Valid only if: Clickable attacker link or HTML in a trusted mail; check policy
 - False positive: Plain text only; policy excludes content injection
 
@@ -891,7 +909,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### INJ-XXE: XXE
 **REPORT** · P1 (VRT) · run when: XML, SOAP, SAML, SVG, DOCX, XLSX
-- Steps: Internal entity first, then external DTD to your callback, then a harmless file such as /etc/hostname. DOCTYPE refused? Parameter entity, UTF-16 or UTF-7 copy of the file, XInclude (INJ-XINCLUDE). Blind: error text that carries the file name, or a DTD already on the server. Office files and SVG are XML too. Never nested entities that grow.
+- Steps: Internal entity first, then external DTD to your callback, then a harmless file such as /etc/hostname. DOCTYPE refused? Parameter entity, UTF-16 or UTF-7 copy of the file, XInclude (INJ-XINCLUDE). Blind: error text that carries the file name, or a DTD already on the server. Office files and SVG are XML too. Never nested entities that grow. Spreadsheet upload: put an internal entity in xl/worksheets/sheet1.xml or sharedStrings.xml, with a copy without DOCTYPE as control. Internal works but external fails: no file reading, low.
 - Valid only if: file content or an HTTP callback from the parser
 - False positive: Entity left as text; DNS only.
 
@@ -2445,7 +2463,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### MOB-DEBUG: Store build is debuggable or has test screens
 **CHAIN** · P3-P5 (est) · run when: mobile found
-- Steps: android:debuggable, exported debug or test activities, staging switch, hidden menu. Confirm it is the store file.
+- Steps: android:debuggable, exported debug or test activities, staging switch, hidden menu. Confirm it is the store file. Also read the certificate (apksigner verify --print-certs): CN=Android Debug means a test build was shipped. Compare the hash of the file on the website with the one in the store or repository.
 - Valid only if: Test screen gives private data or a server change
 - False positive: Practice or beta build; screen has no effect
 

@@ -1,11 +1,19 @@
 """Practice app for bin/inject.py: vulnerable and safe twins. Local only. Run: python3 lab/app.py"""
-import json, os, random, re, sqlite3, time
+import json, os, random, re, sqlite3, threading, time
 from flask import Flask, Response, abort, request
 import jinja2, html
 
 app, D = Flask(__name__), sqlite3.connect(":memory:", check_same_thread=False)
 D.executescript("create table i(id int,name text,secret text);insert into i values(1,'apple','s1'),(2,'pear','s2'),(3,'apple pie','s3');")
-q = lambda s, *a: "<ul>" + "".join(f"<li>{r[0]} {r[1]}</li>" for r in D.execute(s, a)) + "</ul>"
+LOCK = threading.Lock()
+
+
+def rows(s, *a):  # one connection for all threads: without the lock a page sometimes fails by itself
+    with LOCK:
+        return D.execute(s, a).fetchall()
+
+
+q = lambda s, *a: "<ul>" + "".join(f"<li>{r[0]} {r[1]}</li>" for r in rows(s, *a)) + "</ul>"
 A = lambda k: request.args.get(k, "")
 
 

@@ -37,3 +37,6 @@ General rules only: no program names here. Results by program are in `HISTORY.md
 12. Check who runs a server (address, certificate) before the first scan, not after.
 13. A tool that gets an error page or a refusal must say so. Count blocked sites apart from clean ones, and test the tool with a page known to be vulnerable.
 14. Mark each check when it is done. A plan that is never marked hides what was missed.
+15. First results of an attack script are often wrong in both directions: wrong role, ids out of range, a reused request id. Add a control before writing "safe".
+16. Test a program with exactly its own packages. A scanner installed beside it once brought a protection with it and hid a weakness.
+17. Measure the harm before naming it: a spreadsheet trick that looked like a memory attack stopped at 1 MB.

@@ -214,6 +214,18 @@ OWASP A02, A04
 - [ ] MO8 Proof = our own small test app or a web page, own phone, own second account, no root. A root or Frida-only effect is not a finding. Test on Android 15 or older and on 16: 16 blocks Intent redirection by default
 
 ---
+## When we have the source code (own app, open source, contract)
+- [ ] WB1 Run a local copy in production mode: same database type, hosted settings, mail and payment calls replaced by a fake that only writes a log. Never attack a live shop with real records
+- [ ] WB2 Read every route once; write down what each one trusts: role, owner, number, address, time
+- [ ] WB3 Table of every role against every route, read and write, with a second customer. Mark private fields with a word that is easy to search for
+- [ ] WB4 Races with a barrier, 8-12 at once: last item, same request id, full balance, undo
+- [ ] WB5 Every limit: what does it count by, who shares it, can a stranger use it up, which routes have none (receipt mail, current password)
+- [ ] WB6 One marker in every stored field, then click through all screens in a real browser. The marker must be visible as text, otherwise the test saw nothing
+- [ ] WB7 Each refused attack needs a control that succeeds: same request with the right role, a real id, a fresh request id. A refusal for another reason proves nothing
+- [ ] WB8 Test with only the packages of the app. Scanners in the same environment can add protection that production lacks (defusedxml)
+- [ ] WB9 Look at what is really shipped: app file, its signature, debug flag, hash on the website against the repository
+- [ ] WB10 Git history for secrets, package flaws (is the faulty function used at all?), build rights and alerts
+
 ## Phase 9: Known CVEs, exploited in the wild
 Method: fingerprint, compare versions, then a **non-destructive** check. Version match alone is a lead, not a finding. Many programs exclude CVEs for a period after release: check the policy.
 From the CISA KEV catalog dated 2026-12-28 unless marked *. Run `bin/intel.py <tech>` for the full, current set.
