@@ -42,6 +42,9 @@ Scripts do the bulk work without a model. A faster model (Sonnet) is enough to r
 ## noauth-kit
 Its knowledge and checks are merged here (1 Jan 2027), so `/hunt` is not needed: a target name starts the steps above. The folder stays as the user's own copy; do not edit its `scope.json` or `.claude/`.
 
+## local/ (private data, read `local/README.md`)
+Older data of the user, never on GitHub: about 12 million known host names (recon.sh uses them), a word list made from them, old scripts and templates. The scripts in `local/scripts` and templates in `local/templates` are for reading only: they have no scope check or speed limit, some templates write files or send data to strangers' servers. Never run them on a target; move a useful idea into our own tools and test it in the lab.
+
 ## GitHub copy and a new computer
 - The GitHub repository is **public** (the user chose this on 1 Jan 2027), so anyone can read it. It holds the tools, database, checklists, lessons, practice lab and this file. **Never target data:** `.gitignore` allows only named files, and `targets/`, `HISTORY.md`, `lessons.jsonl`, `private-words.txt` and `intel/` stay on this computer. Never use `git add -f`, never write a program, host or person's name into a shared file. Add each new program's name to `private-words.txt` when its target folder is made. An unreported bug, or a technique that would point to one, never goes in.
 - After any change to those shared files, when `lab/test.sh` ends with 0 wrong, run `bin/publish.sh "what changed"`. The user asked for this on 1 Jan 2027, so do not ask each time. It refuses when it finds a target name, an email address or a secret: fix the cause, never go around it.

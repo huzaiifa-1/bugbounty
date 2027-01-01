@@ -73,6 +73,16 @@ mkdir "$W/ex"; cp "$W/scope.txt" "$W/ex/"; (cd "$W/ex" && echo "$H/ex" | "$OLDPW
 ../bin/inject.py "$W/scope.txt" -u "$H/v/wafreflect?x=bob" > "$W/wf.log"; want '^CANDIDATE, then blocked.* sql.*reflect$' "$W/wf.log" inject-goes-on-after-block
 ../bin/inject.py "$W/scope.txt" -u "$H/s/broken?x=bob" > "$W/wf.log"; want '^error .*answers 500: NOT clean' "$W/wf.log" inject-error-page
 ../bin/inject.py "$W/scope.txt" -u "$H/s/wafscript?x=bob" > "$W/wf.log"; want '^blocked .*reflect.*clean: .*orm' "$W/wf.log" inject-sees-blocked-script
+# names guessed by DNS, dead links, IIS short names, older names
+python3 dnslab.py & DP=$!; sleep .7; mkdir "$W/br"; printf '*.lab.test\n*.wild.test\n!vpn.lab.test\n' > "$W/br/scope.txt"; echo api.lab.test > "$W/br/known"; printf 'www\napi\nvpn\nnothere\n' > "$W/br/words"
+printf 'lab.test\nwild.test\n' | ../bin/brute.py "$W/br/scope.txt" --known "$W/br/known" --list "$W/br/words" --resolver 127.0.0.1:5053 > "$W/br/out" 2> "$W/br.log"; kill $DP
+[ "$(tr '\n' ' ' < "$W/br/out")" = "api-dev.lab.test vpn.wild.test www.lab.test " ] && echo "ok brute-names" >> "$W/out.r" || echo "WRONG brute: $(tr '\n' ' ' < "$W/br/out") $(cat "$W/br.log")" >> "$W/out.r"; want '3 new names, 1 parents answer everything' "$W/br.log" brute-trap
+mkdir "$W/dl"; cp "$W/scope.txt" "$W/dl/"; printf '%s\n' "$H/links/" "$H/bl/" | python3 -c 'import sys; sys.path.insert(0, "../bin"); import deadlinks as d, takeover as k
+k.registrable = lambda h: h; k.unregistered = lambda h: h if h.startswith("gone") else None
+d.outside = lambda u: (404, "NoSuchBucket") if "s3" in u else (404, "") if "zq-none" in u else (200, "")
+d.main()' "$W/dl/scope.txt" > "$W/dl.log"; want '2 pages .1 blocked.*3 outside hosts, 3 GitHub names, 1 buckets .0 unclear., 4 dead' "$W/dl.log" deadlinks; want '"P3".*FRAME to gone-frame' "$W/dl/findings.jsonl" deadlinks-frame
+mkdir "$W/ii"; cp "$W/scope.txt" "$W/ii/"; printf '%s\n' "$H/iisv" "$H/iiss" "$H/bl" | ../bin/iis.py "$W/ii/scope.txt" > "$W/ii.log"; want '3 IIS sites: 1 leak short names, 1 do not, 1 blocked' "$W/ii.log" iis-short
+mkdir -p "$W/cl/bin"; cp ../bin/collect-local.sh "$W/cl/bin/"; printf 'https://dev.one.example/a?b=c\nDEV.two.example.\ndev.three.example:443\n*.x.one.example\nmain.js\nnot a host\n1.2.3.4\nrare.one.example\n' > "$W/cl/in.txt"; "$W/cl/bin/collect-local.sh" "$W/cl/in.txt" > "$W/cl.log"; want '^5 host names kept, 1 words' "$W/cl.log" collect-local; [ "$(cat "$W/cl/local/wordlists/dns-own.txt")" = dev ] && echo "ok collect-words" >> "$W/out.r" || echo "WRONG collect-words" >> "$W/out.r"
 # blocked is not clean, waiting when asked, runs in the plan, MCP, WordPress rights, ownership, gate
 mkdir "$W/au"; cp "$W/scope.txt" "$W/au/"; (cd "$W/au"; export EXPO_ONLY='.env backup.zip'; printf '%s\n' "$H/bl" "$H/ex" | "$OLDPWD/../bin/expo.py" scope.txt) > "$W/au.log"; want '1 checked, 1 BLOCKED' "$W/au.log" expo-blocked; want '/bl$' "$W/au/expo.blocked.txt" expo-blocked-list
 echo "$H/bl" | ../bin/modern.py "$W/au/scope.txt" > "$W/au.log"; want 'blocked, NOT clean' "$W/au.log" modern-blocked; echo "$H/bl/" | ../bin/sri.py "$W/au/scope.txt" > "$W/au.log"; want '1 blocked' "$W/au.log" sri-blocked

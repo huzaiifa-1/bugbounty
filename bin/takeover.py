@@ -38,6 +38,7 @@ CLAIMABLE = [
     (r"\.azure-api\.net$", "Azure API Management"),
     (r"\.(azureedge|azurefd|cloudapp)\.net$", "Azure CDN / Front Door / classic cloud service (check for name reservation)"),
     (r"^[a-z0-9-]+\.[a-z]{2}-[a-z]+-\d\.elasticbeanstalk\.com$", "AWS Elastic Beanstalk"),
+    (r"\.(azurecr\.io|(database|search|servicebus|redis\.cache)\.windows\.net|azurehdinsight\.net|azuredatalakestore\.net)$", "Azure data service (one name space for everyone)"),
     (r"\.trydiscourse\.com$", "Discourse"),
 ]
 

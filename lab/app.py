@@ -104,6 +104,15 @@ def page_ms():
     return PAGE["ms"]
 
 
+@app.route("/links/")
+def links(): return """<a href="https://gone-zq.example/x">a</a><iframe src="https://gone-frame-zq.example/"></iframe><a href="https://alive.example/">b</a>
+<a href="https://github.com/zq-none/repo">g</a><a href="https://github.com/zq-real">g</a><a href="https://github.com/features">f</a><a href="https://zq-bucket.s3.amazonaws.com/f.pdf">s</a><a href="/own">o</a>"""
+
+
+@app.route("/<any(iisv,iiss):k>/<path:p>", methods=["GET", "OPTIONS"], provide_automatic_options=False)
+def iis(k, p): return ("", 404) if k == "iisv" and p.startswith("*~1*") else ("", 400 if k == "iisv" else 404)
+
+
 @app.route("/bl/", defaults={"p": ""})
 @app.route("/bl/<path:p>")
 def walled(p): return "denied", 403

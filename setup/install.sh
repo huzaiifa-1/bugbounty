@@ -6,7 +6,7 @@ R=$PWD; B=$HOME/.local/bin; D=$HOME/.local/share/bugbounty-tools; mkdir -p "$B" 
 say() { printf '\n== %s\n' "$*"; }
 case "$(uname -m)" in x86_64) A=amd64; X='x86_64|x64|amd64';; aarch64) A=arm64; X='aarch64|arm64';; *) echo "unknown processor"; exit 1;; esac
 if [[ " $* " != *" --no-apt "* ]]; then say "system packages (asks for your password)"
-  sudo apt-get update -q && sudo apt-get install -yq git curl jq unzip python3 python3-venv python3-dnspython python3-flask python3-jinja2 python3-cryptography python3-requests pipx bind9-dnsutils whois libnotify-bin libimage-exiftool-perl default-jre-headless nodejs npm adb gnupg chromium ffuf wpscan sqlmap golang-go || BAD=1; fi
+  sudo apt-get update -q && sudo apt-get install -yq git curl jq unzip zstd python3 python3-venv python3-dnspython python3-flask python3-jinja2 python3-cryptography python3-requests pipx bind9-dnsutils whois libnotify-bin libimage-exiftool-perl default-jre-headless nodejs npm adb gnupg chromium ffuf wpscan sqlmap golang-go || BAD=1; fi
 rel() { # repo, file pattern, program name inside, installed name, optional folder
   python3 -I - "$1" "$2" "$3" "${5:-$B}/$4" <<'P' || BAD=1
 import hashlib, io, json, os, re, sys, tarfile, urllib.request, zipfile

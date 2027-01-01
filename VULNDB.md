@@ -1473,6 +1473,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: the page loads the script today and the host can be claimed
 - False positive: Tag is in a comment or on an archived page.
 
+### CLI-DEADLINK: Link, frame or form that points to a dead, claimable place
+**REPORT** · P4 (est) · run when: every site with outside links
+- Steps: deadlinks.py checks outside domains, GitHub accounts and S3 buckets the page links to. Confirm by hand that the name is free; do not take it without written OK.
+- Valid only if: the page links to it today and the domain, account or bucket can be claimed by anyone; a frame, form or download counts more than a plain link
+- False positive: The account was renamed and still redirects, the name is reserved, or the link is on an archived page. Many programs do not pay for plain links.
+
 ### SRI-DEADPKG: CDN script from an npm package nobody owns
 **REPORT** · P2 (est) · run when: unpkg, jsdelivr
 - Steps: bin/sri.py lists npm packages loaded from a CDN that do not exist. Check npm does not block the name; never publish it without written OK.
@@ -1867,7 +1873,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### FW-IIS: IIS path confusion and HTTP/2 leak
 **REPORT** · P1-P2 (est) · run when: iis found
-- Steps: Version and advisory only for 2026 memory bugs; short names, ::$INDEX_ALLOCATION, web.config path forms. iis2bleed CVE-2026-145705 (fixed 8 Dec 2026): never send range probes.
+- Steps: iis.py tells whether short names leak. If yes, list them by hand with `shortscan -c 1 URL` (slow, one site at a time), guess the full names and open them. Version and advisory only for 2026 memory bugs; short names, ::$INDEX_ALLOCATION, web.config path forms. iis2bleed CVE-2026-145705 (fixed 8 Dec 2026): never send range probes.
 - Valid only if: Source or refused file
 - False positive: Custom error
 

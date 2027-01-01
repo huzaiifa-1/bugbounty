@@ -29,7 +29,9 @@ timeout 900 waybackurls < names.txt > wayback.txt 2>/dev/null &
 timeout 900 gau --threads 3 --blacklist png,jpg,gif,svg,css,woff,woff2 < names.txt > gau.txt 2>/dev/null &
 wait
 cat wayback.txt gau.txt | unfurl -u domains >> subs.raw
+[ -f "$BIN/../local/seeds/names.zst" ] && [ -s roots.txt ] && zstd -dqc "$BIN/../local/seeds/names.zst" | LC_ALL=C grep -E "(^|[.])($(sed 's/[.]/\\./g' roots.txt | paste -sd'|'))\$" > seeds.txt && { echo "$(wc -l < seeds.txt) names known from older data"; cat seeds.txt >> subs.raw; }
 cat subs.raw fixed.txt | scope > subs.txt
+[ -n "${BRUTE:-}" ] && [ -s roots.txt ] && { step "guessing names by DNS, $BRUTE words (BRUTE)"; "$BIN/brute.py" "$S" --known subs.txt --words "$BRUTE" < roots.txt > brute.txt && cat brute.txt subs.txt | scope > s.tmp && mv s.tmp subs.txt; }
 step "$(wc -l < subs.txt) subdomains, $(cat wayback.txt gau.txt | wc -l) archived URLs"
 
 step "takeover check"; "$BIN/takeover.py" "$S" < subs.txt
@@ -52,6 +54,8 @@ step "versions against exploited flaws"; "$BIN/cvematch.py" "$T" | head -60
 step "WordPress"; "$BIN/wp.py" "$S" < live.txt
 jq -r 'select((.tech//[])|tostring|test("WordPress"))|.url' live.jsonl | timeout 1200 "$BIN/wprest.py" "$S"
 step "outside scripts"; "$BIN/sri.py" "$S" < live.txt
+step "links to dead places"; "$BIN/deadlinks.py" "$S" < live.txt
+jq -r 'select(((.tech//[])|tostring|test("IIS|ASP.NET")) or ((.webserver//"")|test("IIS")))|.url' live.jsonl | "$BIN/iis.py" "$S"
 step "crawl"
 [ -s live.txt ] && timeout 3600 katana -list live.txt -fs fqdn "${NO[@]}" -d 3 -jc -fx -jsonl -or -ob -silent -duc -rl "$BB_RPS" -c 5 -p 2 "${H[@]}" < /dev/null > katana.jsonl 2>/dev/null
 touch katana.jsonl

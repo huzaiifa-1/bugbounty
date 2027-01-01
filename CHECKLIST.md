@@ -29,7 +29,7 @@ Order: phases 0-2 always, then phase 3 (highest value), then the rest as the tec
 - [ ] R18 Export a browser HAR of a full click-through as account A into `private/` (it holds the login: never share it); plan.py and roles.py read it
 - [ ] R0 Run `bin/recon.sh targets/NAME`. It covers R1-R3, R5-R7, R8 (JS only) and HT6, and raises alerts. Do the rest by hand
 - [ ] R0a Read `recon/thirdparty.tsv` and `recon/foreign.all`: outside companies and strangers are not scanned; a stranger's server behind our target's name is a dangling-address lead (DNS-DANGLING)
-- [ ] R1 Subdomains: subfinder, amass passive, crt.sh, chaos; then permutations if wildcard scope
+- [ ] R1 Subdomains: subfinder, amass passive, crt.sh, chaos; older names from `local/` (recon.sh adds them itself). Wildcard scope and the policy allows automation: `BRUTE=20000 bin/recon.sh targets/NAME`, or `bin/brute.py` alone, guesses names by DNS with variations of known names ⚠️ not where the policy forbids brute force of any kind
 - [ ] R2 Resolve with dnsx; filter wildcard DNS; record CNAMEs
 - [ ] R3 Live hosts with httpx: status, title, tech, favicon hash, TLS names, redirect target
 - [ ] R4 Ports with naabu, then nmap -sV on the open ones ⚠️
@@ -148,6 +148,7 @@ OWASP A02, A04
 - [ ] HT4 Cache deception: path delimiters, static extensions, normalization gaps 🔑
 - [ ] HT5 Host header routing, virtual host discovery, HTTP/2 CONNECT
 - [ ] HT6 Subdomain takeover: `bin/takeover.py` (CNAME, NS, MX), then nuclei. Claim only if allowed; serve a harmless file, then release
+- [ ] HT7a `bin/deadlinks.py` (dead domains, GitHub names and buckets the pages link to) and, on IIS, `bin/iis.py` (short names). recon.sh runs both
 - [ ] HT7 Exposed files, `bin/expo.py` (blocked sites are in expo.blocked.txt: not clean): .git, .env, backups, actuator, debug, phpinfo, source maps
 - [ ] HT8 Exposed services: dashboards, CI, registries, databases, dev servers
 - [ ] HT9 Buckets: list, read, write (write test: one uniquely named text file, then delete) ⚠️
