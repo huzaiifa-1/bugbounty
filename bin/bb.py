@@ -5,7 +5,7 @@ from urllib.parse import unquote, urlsplit
 
 RPS = float(os.environ.get("BB_RPS", "5"))  # per host; lower it if the policy says so
 # BB_GROUPS: optional JSON file {host: group}. Hosts in one group (same server) then share one limit.
-BLOCK = (403, 406, 429, 503)  # a made-up address answered like this tells nothing: firewall, limit or a closed site
+BLOCK = (247, 403, 406, 429, 464, 472, 473, 503)  # a made-up address answered like this tells nothing: firewall, limit or a closed site
 GROUPS = json.load(open(os.environ["BB_GROUPS"])) if os.environ.get("BB_GROUPS") else {}
 
 _L = pathlib.Path(os.environ.get("BB_LESSONS") or pathlib.Path(__file__).resolve().parent.parent / "lessons.jsonl")

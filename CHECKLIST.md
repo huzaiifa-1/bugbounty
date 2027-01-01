@@ -146,7 +146,7 @@ OWASP A02, A04
 - [ ] HT2 2026 desync triggers: `multipart/byteranges`, duplicate equal Content-Length, `Early-Data`, TE with HTTP/1.0, `Expect` variants ⚠️
 - [ ] HT3 Cache poisoning: unkeyed headers and params, fat GET, framework-internal caches ⚠️ always with a unique cache buster
 - [ ] HT4 Cache deception: path delimiters, static extensions, normalization gaps 🔑
-- [ ] HT5 Host header routing, virtual host discovery, HTTP/2 CONNECT
+- [ ] HT5 Host header: routing to our server (HOST-ROUTE, internal addresses ⚠️), pages that trust an internal Host (HOST-TRUST), links and mails (INJ-HOST), virtual host discovery (HTTP-VHOST), HTTP/2 CONNECT
 - [ ] HT6 Subdomain takeover: `bin/takeover.py` (CNAME, NS, MX), then nuclei. Claim only if allowed; serve a harmless file, then release
 - [ ] HT7a `bin/deadlinks.py` (dead domains, GitHub names and buckets the pages link to) and, on IIS, `bin/iis.py` (short names). recon.sh runs both
 - [ ] HT7 Exposed files, `bin/expo.py` (blocked sites are in expo.blocked.txt: not clean): .git, .env, backups, actuator, debug, phpinfo, source maps

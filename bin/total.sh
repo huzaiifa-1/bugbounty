@@ -22,11 +22,12 @@ names() { [ -s words.dns ] && dnsx -l words.dns -silent -a -resp -json -rl 10 -t
 import json,re,sys
 INF=re.compile(r'(akamai|akadns|edgekey|edgesuite|cloudfront\.net|amazonaws\.com|awsglobalaccelerator|azure|windows\.net|trafficmanager|cloudapp|fastly|cloudflare|googlehosted|run\.app|imperva|incapdns)')
 root=sorted({l.strip()[2:] for l in open('../scope.txt') if l.startswith('*.')}); act=[];third=[]
+import os; keep=set(open('../keep.txt').read().split()) if os.path.exists('../keep.txt') else set()  # the policy covers these although they sit behind another company
 for l in open('dns.jsonl'):
     d=json.loads(l); h=d['host'].lower(); a=d.get('a') or []; c=[x.lower().rstrip('.') for x in d.get('cname') or []]
     if not a: continue
     if any(re.match(r'(10|127|0|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.',i) for i in a): third.append((h,'private address',a[0])); continue
-    if c and not any(c[-1]==r or c[-1].endswith('.'+r) for r in root) and not INF.search(c[-1]): third.append((h,'hosted elsewhere',c[-1])); continue
+    if h not in keep and c and not any(c[-1]==r or c[-1].endswith('.'+r) for r in root) and not INF.search(c[-1]): third.append((h,'hosted elsewhere',c[-1])); continue
     act.append(h)
 open('active.txt','w').write(''.join(h+'\n' for h in sorted(set(act)))); open('thirdparty.tsv','w').write(''.join('\t'.join(x)+'\n' for x in sorted(third)))
 json.dump({h:'all' for h in act},open('groups.json','w')); print(len(act),'hosts to test,',len(third),'set aside')

@@ -12,7 +12,7 @@ def one(u):
             for _ in range(3):
                 z = ''.join(random.choices(string.ascii_lowercase, k=6))
                 yes.append(sig(t.get(f'{u}/*~1*{end}', method=m))); no.append(sig(t.get(f'{u}/{z}*~1*{end}', method=m)))
-            if None in yes + no or yes[0][0] in (403, 429, 503) and no[0][0] == yes[0][0]: wall = True; continue
+            if None in yes + no or yes[0][0] in (247, 403, 406, 429, 464, 472, 473, 503) and no[0][0] == yes[0][0]: wall = True; continue
             seen = True
             if len(set(yes)) == 1 and len({s[0] for s in no}) == 1 and yes[0][0] != no[0][0]: return u, 'leak', f'{m} /*~1*{end}: {yes[0][0]}, impossible name: {no[0][0]}, 3 of 3'
     return u, 'no' if seen and not wall else 'unclear', ''

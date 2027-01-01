@@ -31,7 +31,7 @@ def page(t, url, names):
     base = [sent(dud(STEP)) for _ in range(3)]
     if any(r is None for r, _ in base):
         return "error", {}
-    if any(r[0] in (403, 406, 429, 503) for r, _ in base):
+    if any(r[0] in (247, 403, 406, 429, 464, 472, 473, 503) for r, _ in base):
         return "blocked", {}
     if base[0][0][0] >= 400:
         return "no page", {}
@@ -45,7 +45,7 @@ def page(t, url, names):
         r, kv = sent(ns)
         if r is None:
             raise ConnectionError
-        if r[0] in (403, 406, 429, 503):
+        if r[0] in (247, 403, 406, 429, 464, 472, 473, 503):
             raise PermissionError(f"status {r[0]}")
         back = [] if echo else [n for n, v in kv.items() if v in r[2] or v in str(r[1])]
         return back, Point.gap(sig[0], words(r, keys(kv))) > noise + 1

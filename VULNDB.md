@@ -115,6 +115,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: protected content is returned
 - False positive: Same 403 page, home page or login page with status 200.
 
+### HOST-TRUST: Admin page opens when Host says internal
+**REPORT** · P1-P3 (est) · run when: always considered
+- Steps: Page that answers 401, 403 or 404: one GET each with Host localhost, 127.0.0.1 and an internal name seen in scripts or errors. Same with X-Forwarded-Host. Then on ONE connection: first a normal request, second the changed Host (Burp: send group in sequence, single connection); compare with a fresh connection. GET only, press nothing in an admin page.
+- Valid only if: Protected content comes back, twice, and not with a made-up Host
+- False positive: Default site, login page or home page with status 200; made-up Host gives the same.
+
 ### AC-EMPTY: List accepts a low user but looks empty
 **CHAIN** · P5 (est) · run when: 200 with an empty list where a sister route says 403
 - Steps: Ask with a filter that matches nothing, never unfiltered. Then make a record with account A and read it as B. Set this up before testing: some records cannot be made with free accounts.
@@ -325,7 +331,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### AUTH-RESET-HOST: Reset link poisoned by Host header
 **REPORT** · P2 (VRT) · run when: password reset
-- Steps: Request a reset for your own account with X-Forwarded-Host or a changed Host set to your server. Read the email.
+- Steps: Request a reset for your own account only. Try a changed Host, X-Forwarded-Host, Forwarded: host=, two Host lines, and the real name with text after the colon (name:marker). Read the source of the email, not only the visible link. Repeat for invite, confirm-address and login-link mails.
 - Valid only if: the emailed link has your host and a working token
 - False positive: Header ignored, or only images change.
 
@@ -345,7 +351,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 **REPORT** · P1 (VRT) · run when: password reset
 - Steps: Use A's token with B's email or ID in the submit (both your accounts).
 - Valid only if: B's password changes
-- False positive: -
+- False positive: Answer says success but B's old password still works; the token alone decides and A's own password changed.
 
 ### AUTH-RESET-LEAK: Reset token in response, or sent to third parties
 **REPORT** · P1-P5 (VRT) · run when: password reset
@@ -575,7 +581,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 **REPORT** · P3-P4 (est) · run when: OAuth
 - Steps: Replay the code; swap client; drop code_verifier.
 - Valid only if: a second token is issued to someone who should not have it
-- False positive: -
+- False positive: Second try is refused, or returns the same token to the same client; dropped verifier accepted only for a client with a secret.
 
 ### OAUTH-UNLINK: Password reset or unlink on SSO-only account
 **CHAIN** · P4 (est) · run when: OAuth
@@ -697,7 +703,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 **REPORT** · P2-P4 (est) · run when: teams
 - Steps: Change role or email in the invite; reuse; accept with another account.
 - Valid only if: higher role or wrong user joins
-- False positive: -
+- False positive: Only the page shows the new role; the API still refuses. Forwarding an invite link to another person is often by design: read the help pages.
 
 ### BL-NEGATIVE: Negative, zero, huge, decimal or string numbers accepted
 **REPORT** · P1-P3 (est) · run when: pay or api found
@@ -909,9 +915,9 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### INJ-DESER: Unsafe deserialization
 **REPORT** · P1 (est) · run when: ViewState, Java, PHP, pickle
-- Steps: Recognise the format; DNS-callback gadget only.
-- Valid only if: callback
-- False positive: -
+- Steps: Recognise the format: Java rO0AB or ac ed 00 05, PHP O:8:", .NET AAEAAAD and ViewState, Python pickle gASV, Ruby BAh. Is it signed? Change one byte and compare the error. Then a gadget that only does a DNS lookup (Java URLDNS) with a random label. Never a command gadget without asking.
+- Valid only if: DNS callback with our random label from the target's server, twice
+- False positive: Error after a changed byte only shows a signature or checksum; lookup comes from a scanner or mail filter; JSON or a signed token that is never turned into objects.
 
 ### INJ-RCE-CVE: RCE through a known CVE
 **REPORT** · P1 (CVE) · run when: matched product
@@ -951,9 +957,15 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### INJ-HOST: Host or forwarded header ends up in links, cache or requests
 **REPORT** · P1-P3 (est) · run when: always considered
-- Steps: X-Forwarded-Host, Forwarded, X-Host, absolute request line. Own reset mail; look in canonical, scripts, redirects.
+- Steps: Own marker host, unique cache-buster on every request, one header at a time: Host, X-Forwarded-Host, Forwarded: host=, X-Host, X-Forwarded-Server, X-HTTP-Host-Override. Host refused? Keep the real name and add a port or text after the colon (name:marker), send two Host lines, or a full address in the request line. Look in Location, canonical, og:url, script and API addresses, sitemap, and own reset, invite and login mails.
 - Valid only if: Own reset link or a shared cached page points to our host
-- False positive: Reflected only for ourselves
+- False positive: Reflected only for ourselves: a browser never sends a foreign Host, so a cache or a mail has to carry it. CDN error page for an unknown name.
+
+### HOST-ROUTE: Front server sends the request wherever Host points
+**REPORT** · P1-P2 (est) · run when: always considered
+- Steps: 1 Own callback name as Host, then real Host with our address in the request line (GET https://ours/ HTTP/1.1), then the reverse. Needs raw requests (Burp, or curl --request-target). 2 Callback: does the source address belong to the target? 3 Ask the user before any internal address; then one or two known names or addresses, never a sweep of a range.
+- Valid only if: HTTP request from the target's server reaches us and its answer, or an internal page, comes back
+- False positive: DNS lookup only; callback from a CDN, scanner or our own machine; unknown names all get the same default page.
 
 ### INJ-PP: Server-side prototype pollution
 **REPORT** · P1-P3 (est) · run when: node or api found
@@ -1103,15 +1115,15 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### CLI-XSS-DOM: DOM XSS
 **REPORT** · P3 (VRT) · run when: hash, query, postMessage
-- Steps: DOM Invader; trace source to sink.
+- Steps: DOM Invader, or by hand: search the scripts for innerHTML, insertAdjacentHTML, document.write, eval, dangerouslySetInnerHTML and location = value; go back to the source (location.hash, search, postMessage, window.name, referrer, storage). Check the message origin test and the CSP.
 - Valid only if: runs from a link or a hostile page
-- False positive: Payload typed into the console.
+- False positive: Payload typed into the console. Sink sits in a library and gets fixed text only. CSP stops it.
 
 ### CLI-REDIRECT: Open redirect
 **CHAIN** · P5 (H1-core) · run when: next, return, url
-- Steps: //evil, /\evil, @, encoded.
+- Steps: //evil, /\evil, @, encoded. Filter that blocks // and /\ : add a tab or line break, /%09/evil (browsers drop it). Then find what uses the value: location.href, location.assign and a server Location header leave the site; a router's replaceState or pushState cannot load another site by itself. Confirm in a real browser.
 - Valid only if: steals an OAuth code or token, or bypasses an SSRF filter
-- False positive: Alone: HackerOne lists it as ineligible.
+- False positive: Alone: HackerOne lists it as ineligible. Passing the filter is no proof: the browser must really arrive at the other site.
 
 ### CLI-CSRF: CSRF
 **REPORT** · P2-P5 (VRT) · run when: state changes
@@ -1807,9 +1819,9 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### FW-SYMFONY: Symfony profiler and fragments
 **REPORT** · P1-P2 (est) · run when: symfony found
-- Steps: /_profiler, /app_dev.php, /_fragment answer.
+- Steps: GET /_profiler, /app_dev.php, /_fragment, beside a made-up path on the same host. Profiler open: read the list page only, no stored requests of other people.
 - Valid only if: Profiler shows requests or secrets
-- False positive: 404
+- False positive: 404, or the same page as the made-up path. /_fragment answering 403 is normal: it wants a signature.
 
 ### FW-DJANGO: Django debug, admin, DRF browsable API
 **REPORT** · P2-P4 (est) · run when: django found
