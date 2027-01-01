@@ -20,6 +20,7 @@ Claude Code itself: https://code.claude.com/docs (sign in with your own account)
 | `bin/` | Tools. Each explains itself in its first lines |
 | `bin/status.py` | Where every target stands; `gate NAME` checks that all is ready before the first request |
 | `bin/recon.sh` | The normal recon. Very large or sensitive programs: `night.sh`, then `deep.sh` and `final.sh` (many servers), `total.sh` (one limit for all), `overnight.sh` and `calm.sh` (fragile sites). `early.sh`, `rest.sh`, `final2.sh` only finish a scan that was cut off |
+| `bin/dom.py`, `bin/spec.py`, `bin/after.py`, `bin/race.py`, `bin/addr.py` | Browser-side flaws; API description against reality; access after removal; races; address spellings |
 | `bin/brute.py`, `bin/deadlinks.py`, `bin/iis.py` | Guess subdomains by DNS; links to places nobody owns; short file names on IIS |
 | `local/` | Private, never on GitHub: host names from older work, word lists, own scripts. `bin/collect-local.sh FILES` adds to it. Missing on a new computer: everything still works |
 | `lab/` | Practice site that proves the tools still work |

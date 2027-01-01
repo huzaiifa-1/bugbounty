@@ -16,6 +16,10 @@ Read before calling anything proven. Each line names the control that settles it
 | A write answers 200 | Own copy changed, or nothing | The owner sees the change |
 | Empty list for a foreign id | Same as for a made-up id | Made-up id |
 | Protection missing on a partner's host | Third party, out of scope | Who owns the host |
+| A removed user still reads data | Short cache, or an old copy | Data made AFTER the removal; check again after the owner used the object |
+| Many 200 answers in a race test | Each answered, but it counted once | The real balance, list or coupon afterwards |
+| Route answers 200 for a foreign device or id | It answers 200 for everything | The same call with a broken id, then the effect at the owner |
+| Development or test shop is open | Meant to be open | The program's list of known and accepted behaviour |
 | WordPress create route answers 400 | Parameters are checked before rights | `Allow` header of an OPTIONS request, beside an open route; nothing is created |
 
-**Usually refused alone:** missing headers, SPF/DMARC opinions, TLS settings, version numbers, clickjacking without an action, logout CSRF, limits without harm, chatbot jailbreaks, self-XSS. The program's own list wins.
+**Usually refused alone:** missing headers, SPF/DMARC opinions, TLS settings, version numbers, clickjacking without an action, logout CSRF, limits without harm, chatbot jailbreaks, self-XSS, long JWT lifetime or a weak-sounding JWT algorithm without a forged token, robots.txt, old script libraries without a working attack, introspection (all P5 on Bugcrowd since June 2026). The program's own list wins.

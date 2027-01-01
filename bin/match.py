@@ -11,18 +11,18 @@ R = pathlib.Path(__file__).resolve().parent.parent
 W = "POST PUT PATCH DELETE"
 # (methods or '', path pattern, field-name pattern, checks). A rule fits when every pattern that is given matches; field patterns see one whole name at a time.
 RULES = [(m.split(), re.compile(p, re.I) if p else None, re.compile(f, re.I) if f else None, ids.split()) for m, p, f, ids in [
-    ("", r"\{id\}", "", "AC-IDOR"), ("", r"\{id\}/[^/]+/\{id\}", "", "AC-NESTED"),
+    ("", r"\{id\}", "", "AC-IDOR AC-SIBLING AC-ERRDATA"), ("", r"\{id\}/[^/]+/\{id\}", "", "AC-NESTED"),
     ("", "", r"(^|[_.-])(org(ani[sz]ation)?|tenant|workspace|company|team|account|customer|store|project)s?([_-]?(id|slug|key|uuid))?$", "AC-TENANT AC-ORGSWITCH"),
     ("", r"/(org(ani[sz]ation)?s?|tenants?|workspaces?|compan(y|ies)|teams?)/\{id\}", "", "AC-TENANT"),
     ("", "", r"(ids|_list)(\[\])?$", "AC-BATCH"), ("", r"/v\d+/|/(beta|legacy|mobile|internal)/", "", "AC-VERSION"),
     ("", r"/(admin|internal|staff|backoffice|manage)(/|$)", "", "AC-FUNC AC-INTERNALUI"), ("", r"impersonat|/support/|debug", "", "AC-SUPPORT"),
     ("", r"/(export|download|report|invoice|receipt|attachment|document|file)s?(/|$|\.)|\.(pdf|csv|xlsx|zip)$", "", "AC-EXPORT AC-GUESSID"),
     ("", r"/(search|autocomplete|suggest|lookup|mention)", "", "AC-SEARCH"), ("", "", r"^(q|search|query|keyword|term)$", "AC-SEARCH CLI-XSS"),
-    ("", "", r"^(sort|order|order_?by|filter|where|fields|include|expand)(\W.*)?$", "AC-SORT INJ-SQL"), ("", r"/share", "", "AC-SHARELINK"),
+    ("", "", r"^(sort|order|order_?by|filter|where|fields|include|expand)(\W.*)?$", "AC-SORT INJ-SQL INJ-SEARCHDSL"), ("", r"/share", "", "AC-SHARELINK"),
     (W, "", r"(^|[_.-])(role|roles|is_?admin|permissions?|verified|is_?verified|plan|owner_?id|org_?id|status)$", "AC-MASS"), ("POST PUT PATCH", "", "", "API-MASSFIELDS AC-READONLY"),
-    (W, r"/(members?|users?|roles?|permissions?|seats?)(/|$)", "", "AC-FUNC AC-SELFROLE AC-STALE"),
+    (W, r"/(members?|users?|roles?|permissions?|seats?)(/|$)", "", "AC-FUNC AC-SELFROLE AC-STALE AC-REGAIN AC-ORPHAN"),
     ("PUT PATCH DELETE", "", "", "AC-METHOD"), (W, r"/(archive|trash|restore)", "", "AC-SOFTDELETE"),
-    (W, r"invit", "", "LOGIC-INVITE AUTH-STATE-TOKEN"), (W, r"/(api[-_]?keys?|access[-_]?tokens?|credentials)(/|$)", "", "API-KEYSCOPE AC-STALE"),
+    (W, r"invit", "", "LOGIC-INVITE AUTH-STATE-TOKEN"), (W, r"/(api[-_]?keys?|access[-_]?tokens?|credentials)(/|$)", "", "API-KEYSCOPE AC-STALE AC-ORPHAN"),
     (W, r"domain", "", "AUTH-SCIM AUTH-DOMAINJOIN"), (W, r"(password|passwd)[-_/]?(reset|forgot)|(reset|forgot)[-_/]?(password|passwd)?(/|$)", "", "AUTH-RESET-HOST AUTH-RESET-REUSE AUTH-RESET-OLD AUTH-RESET-BIND AUTH-RESET-LEAK"),
     (W, r"/(users?|me|profile|account|settings|email)(/|$)", r"(^|\.)(new_?)?e?mail(_?address)?$", "AUTH-CHANGEEMAIL AUTH-EMAILDOMAIN AUTH-VERIFY"),
     (W, r"(sign-?up|register|registration)", "", "AUTH-DUP AUTH-DOMAINJOIN AUTH-VERIFY"), (W, r"(log-?in|sign-?in|session|authenticate)(/|$)", "", "AUTH-JSONLOGIN AUTH-2FA-SKIP SESS-FIXATION"),
@@ -36,7 +36,9 @@ RULES = [(m.split(), re.compile(p, re.I) if p else None, re.compile(f, re.I) if 
     (W, r"/(approve|approval|submit|publish|confirm|finali[sz]e|complete|sign)(/|$)", "", "LOGIC-STEP BL-STATE"), ("", r"trial|/plans?(/|$)|upgrade|feature", "", "LOGIC-PLAN BL-TRIAL"),
     ("", "", r"^(limit|per_?page|page_?size|first|take)$", "BL-LIMITS API-PAGELEAK"), ("", "", r"(feature|flag|is_?premium|is_?paid|tier)", "LOGIC-FLAG"),
     ("POST PUT PATCH", "", r"(^|[_.-])(name|title|description|comment|note|notes|message|bio|body|content|text|subject|label|address|memo)$", "CLI-XSS-STORED"),
-    (W, r"/(send|email|notify|share)(/|$)", "", "BL-EMAILABUSE")]]
+    (W, r"/(send|email|notify|share)(/|$)", "", "BL-EMAILABUSE BL-SENDAS"), (W, r"/(import|restore|migrat\w*)(/|$)", "", "AC-IMPORT"), (W, r"push|register_?device|/devices?(/|$)|subscriptions?/web", "", "AC-PUSHTOKEN SSRF-PUSH"),
+    (W, "", r"(^|[_.-])(etag|version|captcha\w*|signature|nonce|current_?password|code|expires?\w*)$", "LOGIC-OMIT"), (W, r"/(workflows?|automations?|schedules?|rules)(/|$)", "", "AC-AUTOMATION"),
+    ("", r"(login_option|web_?session|hand-?off|login_?token|magic)", "", "OAUTH-BRIDGE"), ("", "", r"^redirect_uri$", "OAUTH-SCHEME")]]
 SECRET = re.compile(r"(^|[_.-])(password(_?hash)?|passwd|hash|salt|secret|client_?secret|api_?key|private_?key|refresh_?token|reset_?token|otp|ssn|iban|card_?number|internal_?\w+|is_?admin)$", re.I)
 CSRF = re.compile(r"csrf|xsrf|authenticity|requestverification", re.I)
 MONEY = {"LOGIC-PRICE", "BL-NEGATIVE", "BL-CURRENCY", "LOGIC-COUPON", "BL-REFUND", "LOGIC-RACE"}

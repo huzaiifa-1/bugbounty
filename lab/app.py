@@ -172,6 +172,67 @@ def root():
     return r
 
 
+# --- dom.py, race.py, spec.py, after.py and older tools: vulnerable (…v) and safe (…s) twins
+DOMV = """<div id=d></div><div id=e></div><script>const P = new URLSearchParams(location.search), D = document.getElementById.bind(document);
+if (P.get('q')) D('d').innerHTML = 'You searched ' + P.get('q'); if (location.hash) D('e').innerHTML = decodeURIComponent(location.hash.slice(1));
+if (P.get('next')) location = P.get('next'); addEventListener('message', m => { D('d').innerHTML = m.data; });
+for (const [k, v] of P) { let o = {}, ks = k.split(/[\\[\\].]+/).filter(Boolean), l = ks.pop(); for (const x of ks) o = o[x] = o[x] || {}; o[l] = v; }
+new Image().src = 'https://stats-zq.example/p?u=' + encodeURIComponent(location.href); fetch('/domwrite', {method: 'POST', body: 'x'});</script>"""
+DOMS = """<div id=d></div><script>const P = new URLSearchParams(location.search), D = document.getElementById.bind(document), esc = s => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+if (P.get('q')) D('d').innerHTML = 'You searched ' + esc(P.get('q')); const n = P.get('next'); if (n && n[0] === '/' && !/^.[\\/\\\\]/.test(n)) location = n;
+addEventListener('message', m => { if (m.origin !== location.origin) return; D('d').textContent = m.data; }); new Image().src = 'https://stats-zq.example/p?u=' + encodeURIComponent(location.pathname);</script>"""
+NUM = {"v": 0, "s": 0}
+
+
+@app.route("/domwrite", methods=["POST"])
+def domwrite(): os._exit(9)  # the browser check must never write
+
+
+@app.route("/race/<any(v,s):k>", methods=["GET", "POST"])
+def race(k):  # one coupon: the safe twin checks and counts under a lock
+    if request.method == "GET": return str(NUM[k])
+    def use():
+        if NUM[k] and k == "s" or k == "v" and NUM[k] and not HITS.get("open"): return "used already", 409
+        HITS["open"] = 1; time.sleep(.3); NUM[k] += 1; HITS["open"] = 0
+        return "applied"
+    if k == "v": return use()
+    with LOCK: return use()
+
+
+SPEC = {"openapi": "3.0.0", "servers": [{"url": "/sp"}], "security": [{"key": []}], "components": {"parameters": {"Id": {"name": "id", "in": "path", "required": True, "schema": {"type": "integer", "example": 1}}}}, "paths": {
+    "/people": {"get": {}}, "/shut": {"get": {}}, "/news": {"get": {"security": []}}, "/item/{id}": {"parameters": [{"$ref": "#/components/parameters/Id"}], "get": {}, "delete": {}}, "/purgeAll": {"get": {}}, "/signup": {"post": {"security": []}}}}
+
+
+@app.route("/sp/<path:p>", methods=["GET", "POST", "DELETE"])
+def sp(p):
+    if request.method != "GET" or p == "purgeAll" or p == "item/1": os._exit(9)  # never write, never act, never use somebody's id
+    return {"openapi.json": (SPEC, 200), "people": ([{"email": "Zed@lab.test"}], 200), "news": ({"title": "x"}, 200), "item/2147483646": ({"error": "not found"}, 404)}.get(p, ({"error": "login"}, 401))
+
+
+@app.route("/af/<any(open,shut,back,end):k>")
+def af(k):
+    if k == "end": HITS["end"] = HITS.get("end", 0) + 1; return "ended"
+    on = WHO() == "b" and (k == "open" or not HITS.get("end") or k == "back" and HITS["end"] > 1)
+    return DOC("b") if on else ("login", 401)
+
+
+@app.route("/ip/<any(v,s):k>")
+def ip(k): return "admin page" if k == "v" and request.headers.get("X-Forwarded-For") == "127.0.0.1" else ("no", 403)
+
+
+@app.route("/echo/<any(v,s):k>")
+def echo(k): return f"<p>{A('q') if k == 'v' else html.escape(A('q'))}</p>"
+
+
+@app.route("/wpv/")
+def wphome(): return '<meta name="generator" content="WordPress 6.1"><script src="/wp-content/plugins/shop/a.js?ver=1.2"></script>'
+
+
+@app.route("/wpv/wp-content/debug.log")
+def wplog(): return Response("[01-Jan-2026 10:00:00 UTC] PHP Warning: x", mimetype="text/plain")
+
+
+R.update({"dv": lambda: DOMV, "ds": lambda: DOMS, "rv/err": lambda: DOC("a") if WHO() == "a" else ({"error": "no access", "context": {"subject": "zqmark-a"}}, 422) if WHO() else ("login", 401)})
 for path, fn in R.items():
     app.add_url_rule("/" + path, path.replace("/", "_"), fn)
 if __name__ == "__main__":

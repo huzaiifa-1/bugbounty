@@ -59,7 +59,8 @@ def main():
         st = {n: x[0] if x else 0 for n, x in r.items()}
         if any(x is None or x[0] in (429, 503) for x in r.values()): return u, "unstable", st
         mk = [m for m in a.marker if m in o[2]]; pub = r["signed-out"]
-        got = lambda x: x[0] == 200 and (any(m in x[2] for m in mk) if mk else same(o[2], x[2]) > .95)
+        # the owner's text counts in ANY answer: refusals (403, 404, 422) sometimes carry the data they refuse
+        got = lambda x: any(m in x[2] and m not in u for m in mk) if mk else x[0] == 200 and same(o[2], x[2]) > .95
         if got(pub): return u, "PUBLIC-MARKER" if mk else "public", st
         hit = [n for n in r if n not in ("owner", "signed-out") and got(r[n])]
         return u, f"CANDIDATE {'marker' if mk else 'same answer'} for {'+'.join(hit)}" if hit else "refused or different", st

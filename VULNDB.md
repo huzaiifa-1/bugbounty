@@ -99,13 +99,13 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### AC-MASS: Mass assignment
 **REPORT** · P1-P3 (est) · run when: JSON or form writes
-- Steps: Add role, is_admin, org_id, verified, price to the write; read the object back.
+- Steps: Add role, is_admin, org_id, verified, price to the write; read the object back. Send the fields that the screen shows locked or grey (e-mail, plan, seats) in the normal save call: is the check there that the official change route has?
 - Valid only if: the value persists and has effect
 - False positive: Echoed in the response but not saved.
 
 ### AC-STALE: Access survives removal
 **REPORT** · P3-P4 (est) · run when: members, API keys, share links
-- Steps: Remove B, or downgrade, or delete the key; replay B's requests after 5 minutes.
+- Steps: Remove B, or downgrade, or delete the key; replay B's requests after 5 minutes. Tool: bin/after.py save, then check, and check once more after the owner used the object
 - Valid only if: B still reads or changes data
 - False positive: Short cache delay.
 
@@ -135,7 +135,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### AC-BATCH: IDs checked once but not for every item in a list
 **REPORT** · P1-P3 (est) · run when: api or tenant found
-- Steps: Send [own id, B's id] in bulk, export, compare and share calls; also ids=1,2 and repeated ids.
+- Steps: Send [own id, B's id] in bulk, export, compare and share calls; also ids=1,2 and repeated ids. Also two ids in one place: /users/OWN,OTHER and id=OWN,OTHER, where OTHER is our second account
 - Valid only if: B's item comes back or changes
 - False positive: Only the own item is processed
 
@@ -219,7 +219,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### AC-SUPPORT: Support, impersonation or debug mode reachable
 **REPORT** · P1 (est) · run when: always considered
-- Steps: Search scripts for impersonate, sudo, actAs, x-user-id, debug, internal. Send with our own second account id only.
+- Steps: Search scripts for impersonate, sudo, actAs, x-user-id, debug, internal. Send with our own second account id only. A redirect to the staff login is not a lock: read the body, and try the same path as .json, with another case, or with the word inside a longer path
 - Valid only if: Session acts as our second account
 - False positive: Parameter ignored
 
@@ -240,6 +240,48 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Steps: List lazy-loaded routes and roles in the bundle, then call the API behind each admin screen as a normal user.
 - Valid only if: The API answers with admin data
 - False positive: Only the empty screen loads
+
+### AC-SIBLING: One route checks, its neighbour does not
+**REPORT** · P1-P3 (est) · run when: always
+- Steps: Take an object that B is refused (403 or 404). Ask for its parts by every other route, as B: comments, files, preview, thumbnail, history, count, export, translate, print, public share, mobile API, older API, GraphQL. Then the write beside each read. Repeat with the owner account switched off.
+- Valid only if: B reads or changes a part of A's private object while the main route refuses it
+- False positive: The part is public by design; the answer is empty or the same as for a made-up id
+
+### AC-ERRDATA: The refusal itself carries the private data
+**REPORT** · P1-P3 (est) · run when: always
+- Steps: `Read the BODY of every 400, 403, 404, 409 and 422 you get for A's object as B: title, owner, e-mail, state. Also send an empty JSON body {} to write routes of A's object. bin/roles.py with --marker looks in every answer, whatever its status.`
+- Valid only if: A's private text stands in an answer that says no access
+- False positive: Only our own input comes back, or text that is public
+
+### AC-REGAIN: A removed person gets the access back
+**REPORT** · P2-P4 (est) · run when: tenant or share found
+- Steps: Remove B, wait 5 minutes, check that B is refused (bin/after.py save, then check). Now let the owner use the object normally: open it, comment, save. Check B again with the OLD token. Then as B open billing, donate, join, invite and settings pages of that object by their address: does one of them add B again? Was B the creator? Test that case too.
+- Valid only if: B is refused first and has access again without a new invitation
+- False positive: The owner invited B again; the first refusal was only a slow cache
+
+### AC-ORPHAN: Login or key outlives the account or its parent
+**REPORT** · P2-P4 (est) · run when: login or apikey or tenant found
+- Steps: Switch off or delete our own second account, and delete the team it belonged to. Then use its old session, API key, app password, feed address and OAuth token on EVERY API family (new REST, old REST, GraphQL, mobile): a second login code path often forgets to ask 'is this account still active?'. Also: does deleting a parent leave its users able to sign in?
+- Valid only if: The switched-off account reads data made AFTER it was switched off
+- False positive: Documented delay; only public data; only its own empty page
+
+### AC-IMPORT: Import or restore sets what the screen forbids
+**REPORT** · P1-P3 (est) · run when: upload or tenant found
+- Steps: Export a project of our own, read the file, change one field: role, team, owner id, visibility, project id, creator, file path. Import it into our own project. Compare with what the screen and the API refuse for the same field. References to objects of another tenant: only to our second tenant.
+- Valid only if: The import gives a right or a link to foreign data that the normal route refuses
+- False positive: Value is ignored or changed on import
+
+### AC-AUTOMATION: Workflow, schedule or export keeps running after its author is removed
+**CHAIN** · P3-P5 (est) · run when: workflow or export found
+- Steps: As B make a scheduled report, rule, forward or webhook that sends to our own mailbox. Remove B. Does it still send new data? Can an admin see it?
+- Valid only if: New private data reaches the removed person and the program does not call it intended
+- False positive: Automation belongs to the shop by design: at least one large program closed it as intended
+
+### AC-PUSHTOKEN: Another device's push registration can be changed
+**REPORT** · P1-P3 (est) · run when: mobile or api found
+- Steps: bin/apk.py and the scripts show the calls RegisterDevice, UpdateDevice, DeleteDevice, SetSubscriptions. Two own devices or accounts: from A, without login too, change the push token of B. An empty 200 proves nothing: send the same call with a broken id as control, then cause a notification for B and see where it arrives.
+- Valid only if: B's notification arrives at A, or B gets none any more
+- False positive: 200 for every id, and B still gets its messages
 
 ## Session
 
@@ -339,6 +381,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: -
 - False positive: Excluded almost everywhere
 
+### AUTH-SIGSCOPE: Request signature does not cover the whole request
+**REPORT** · P2-P4 (est) · run when: api or webhook or apikey found
+- Steps: Signed API, own key: read the documents to see which parts are signed (method, path, query, body, time, host). Sign one request, then change one unsigned part before sending it. Each signature once only: a used nonce makes a good test look refused.
+- Valid only if: A changed amount, path or body is accepted with the old signature, and a realistic way to get a signed request exists
+- False positive: Nonce or time refused it; you need the secret key anyway
+
 ## Login and reset
 
 ### AUTH-RESET-HOST: Reset link poisoned by Host header
@@ -373,7 +421,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### AUTH-RESET-LEAK: Reset token in response, or sent to third parties
 **REPORT** · P1-P5 (VRT) · run when: password reset
-- Steps: Search the reset response and later requests for the token; check Referer and analytics calls.
+- Steps: Search the reset response and later requests for the token; check Referer and analytics calls. bin/dom.py with our own reset link lists the other companies that receive the token. It must be sent while the link still works
 - Valid only if: token is in the API response to anyone (P1)
 - False positive: Referer leak is P5 without a realistic attacker.
 
@@ -451,7 +499,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### AUTH-JWT: JWT accepted when forged
 **REPORT** · P1 (VRT) · run when: JWT in use
-- Steps: jwt_tool on your own token: alg none, RS/HS confusion, kid, jku, weak secret.
+- Steps: jwt_tool on your own token: alg none, RS/HS confusion, kid, jku, weak secret. Send the same changed token to EVERY API host of the company: one service that forgets the signature check is enough. A website that says "VPN required" may have an API host that is open
 - Valid only if: a changed claim is accepted by the server
 - False positive: Token decodes, which is normal. Long lifetime is P5.
 
@@ -593,6 +641,30 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: Only if the server then gives data or saves the state: report that as AUTH-OTP
 - False positive: Screen changes, server still refuses
 
+### AUTH-OPENREG: Hidden sign-up opens an internal or partner portal
+**REPORT** · P1-P3 (est) · run when: login found
+- Steps: Supplier, partner, staff and procurement portals that show only a login: look in the scripts for register, sign-up, createUser, invite and try their address. ⚠️ Making an account there: permission table. Use our own alias, look at the first page and the names of fields, then stop.
+- Valid only if: A stranger gets an account without approval and sees data that is not for the public
+- False positive: Account waits for approval, or is empty; registration is meant for everyone
+
+### AUTH-IPID: Identity or token made from something the visitor controls
+**REPORT** · P1-P3 (est) · run when: always
+- Steps: Look for decisions made from an address, a header or public facts: "internal bot", "office network", a view token from e-mail plus IP. Own account: same request with X-Forwarded-For, X-Real-IP, Client-IP set to another value or to plain text. For a token: make it for two own accounts and compare which inputs change it.
+- Valid only if: Protected content of our own second account opens without its login
+- False positive: Header is logged only; the page was public
+
+### AUTH-RATEKEY: Limit counts by a header the visitor can change
+**CHAIN** · P3-P5 (est) · run when: login or api or reset found
+- Steps: Own account. Read the remaining-limit header or send a few requests until the first 429, at the agreed speed. Same request with a new X-Forwarded-For value; also X-Real-IP, Forwarded, user+tag and comment forms of the same e-mail, upper case, another API version. Stop after the count starts again.
+- Valid only if: The counter starts again AND the limit protects something that can be guessed or costs money
+- False positive: Limit alone: most programs refuse it
+
+### AUTH-SAMPLESECRET: Example client secret from the documents still works
+**REPORT** · P1-P2 (est) · run when: sap or appliance or api found
+- Steps: ⚠️ Same rule as AUTH-DEFAULT: only if the policy allows, one documented pair, once. Products whose guide shows an OAuth client with a secret (SAP Commerce: /authorizationserver/oauth/token, CVE-2026-44761). Read only the role names inside the token, then stop. Never call the API with it.
+- Valid only if: A token with a high role is issued for the published example
+- False positive: Client exists but has no rights
+
 ## SSO and OAuth
 
 ### OAUTH-REDIRECT: redirect_uri bypass steals the code
@@ -709,6 +781,18 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: An unused code reaches a place an attacker can read, and still works
 - False positive: Sent only to the company own analytics; code already used; PKCE bound to the first browser
 
+### OAUTH-BRIDGE: App token turns into a full web session
+**REPORT** · P1-P2 (est) · run when: sso or api found
+- Steps: Register our own OAuth app with the smallest scope and approve it with our own account. With that token call every address that hands a login from app to web or from host to host: login_option, web_session, sso, handoff, magic link, login_token, session/create. Then revoke the app: does the session stay?
+- Valid only if: A token for small data opens the full account page or settings, or outlives the revoke
+- False positive: Route accepts only the company's own apps; session has the same small rights
+
+### OAUTH-SCHEME: Callback host is checked, the scheme is not
+**REPORT** · P2-P3 (est) · run when: sso found
+- Steps: Own account as the victim. Keep the allowed host and change only the scheme: http://, zq9://, intent://, android-app://. With intent: is state copied back unencoded? Then state=%23Intent;scheme=https://our-host/;end sends the code to our host in Chrome on Android. Open the final link on our own phone.
+- Valid only if: The code of our own victim account arrives at our host or our own test app
+- False positive: Chrome shows a question and nothing arrives; code is bound to a PKCE verifier we do not have
+
 ## Business logic
 
 ### LOGIC-PRICE: Price, quantity, currency tampering
@@ -725,7 +809,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### LOGIC-RACE: Race on limited action
 **REPORT** · P2-P4 (VRT varies) · run when: redeem, invite, withdraw, vote
-- Steps: Turbo Intruder single-packet, 10-20 requests, own account. Try: same action many times; two different actions at once (pay and change the cart); use of an object while it is still being made, with an empty or null key. HTTP/1.1: hold back the last byte. Send one harmless request first to warm the connection. Server locks per session? Use two own sessions.
+- Steps: Turbo Intruder single-packet, 10-20 requests, own account. Try: same action many times; two different actions at once (pay and change the cart); use of an object while it is still being made, with an empty or null key. HTTP/1.1: hold back the last byte. Send one harmless request first to warm the connection. Server locks per session? Use two own sessions. Tool: bin/race.py SCOPE request.txt --own (one packet over HTTP/2; 20 requests at most). Afterwards read the real balance or list
 - Valid only if: limit is exceeded and stays exceeded
 - False positive: Duplicates are cleaned up.
 
@@ -825,6 +909,18 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: Endless hold shown with one item, policy accepts it
 - False positive: Hold expires
 
+### LOGIC-OMIT: The check runs only when the field is there
+**REPORT** · P2-P4 (est) · run when: always
+- Steps: For each field that protects something (etag, version, captcha, signature, code, current_password, csrf, nonce, expires, consent) send the own request four times: right, wrong, empty, and with the field LEFT OUT. Also null, [] and a second content type.
+- Valid only if: Wrong is refused but left out is accepted, and the protected action really happens
+- False positive: Server uses a safe default; the action did not happen
+
+### BL-SENDAS: Mail goes out under a name or address that is not ours
+**REPORT** · P2-P4 (est) · run when: email found
+- Steps: Apps that send mail for users: add a sender address we do not own with our own mail server login, queue one mail to our own second mailbox, then delete or break that sender before it leaves. Also: change the from field in the send call, a sender that was never confirmed. Only to our own mailbox.
+- Valid only if: Our mailbox gets a mail that passes SPF and DKIM and shows an address of the company or another user
+- False positive: Shows "via" or fails DKIM; only the display name changes
+
 ## File upload
 
 ### UP-TYPE: Dangerous type runs on the server
@@ -853,7 +949,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### UP-PARSER: Image or document parser flaw
 **REPORT** · P1-P2 (CVE) · run when: thumbnails, conversion
-- Steps: Fingerprint ImageMagick, FFmpeg, LibreOffice, Ghostscript; callback payloads only.
+- Steps: Fingerprint ImageMagick, FFmpeg, LibreOffice, Ghostscript; callback payloads only. HEIC and AVIF photos go to libheif (flaws of 2026): version or answer only, no crash files
 - Valid only if: callback, or leaked bytes in the output image
 - False positive: Memory-corruption crash tests are DoS: ask first.
 
@@ -903,7 +999,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### INJ-SSRF: SSRF
 **REPORT** · P2-P5 (VRT) · run when: URL, import, webhook, preview, PDF
-- Steps: 1 callback URL. 2 check the source IP belongs to the target, not to your browser or a mail scanner. 3 compare an open and a closed internal port on localhost. 4 try redirect to internal. 5 blind: a redirect chain on your host with rising codes 301 to 310 ending at a normal page can make some libcurl apps return the whole chain. 6 cloud metadata only if allowed.
+- Steps: 1 callback URL. 2 check the source IP belongs to the target, not to your browser or a mail scanner. 3 compare an open and a closed internal port on localhost. 4 try redirect to internal. 5 blind: a redirect chain on your host with rising codes 301 to 310 ending at a normal page can make some libcurl apps return the whole chain. 6 cloud metadata only if allowed. Bugcrowd rates since June 2026: secrets read P2, data read or services listed P3, only open ports or only "something is there" P4. Say which one you proved. Only the own host is accepted? Look at other paths of that same inner service with our second account, and for an open redirect on an allowed host (also one made by our own OAuth client registration)
 - Valid only if: internal service, metadata or internal data is reached
 - False positive: DNS only or external fetch only: P5. Feature is meant to fetch URLs. Request came from your own browser.
 
@@ -999,7 +1095,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### INJ-ARG: Argument injection
 **REPORT** · P1-P2 (est) · run when: tools run on your input: git, curl, ffmpeg, ImageMagick, zip, wkhtmltopdf
-- Steps: Start the value with - or --: compare --version and --zzq9. Shell characters are not needed. Then a DNS callback option of that tool.
+- Steps: Start the value with - or --: compare --version and --zzq9. Shell characters are not needed. Then a DNS callback option of that tool. Also file names inside an uploaded or linked repository that start with -
 - Valid only if: tool output or a callback proves the option was obeyed
 - False positive: Value rejected or treated as a file name.
 
@@ -1131,13 +1227,13 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### SSRF-IMPACT: Server request filter bypass
 **REPORT** · P1-P3 (est) · run when: urlfetch found
-- Steps: Own callback, redirect from own host, IPv6, decimal, DNS change, @ and # forms. Internal target only if the policy allows: one harmless page. More address forms: 127.1, octal, hex, 0.0.0.0, IPv4 inside IPv6, a name that resolves inside, trailing dot, upper case, name@host and host#name. Other schemes (gopher, dict, ftp, file) against our own listener only. Cloud metadata often needs a header or a PUT first (AWS version 2, Google, Azure): plain GET refused does not mean safe or unsafe. Never use returned keys.
+- Steps: Own callback, redirect from own host, IPv6, decimal, DNS change, @ and # forms. Internal target only if the policy allows: one harmless page. More address forms: 127.1, octal, hex, 0.0.0.0, IPv4 inside IPv6, a name that resolves inside, trailing dot, upper case, name@host and host#name. Other schemes (gopher, dict, ftp, file) against our own listener only. Cloud metadata often needs a header or a PUT first (AWS version 2, Google, Azure): plain GET refused does not mean safe or unsafe. Never use returned keys. bin/addr.py prints all spellings, also the two often forgotten ones: [::a.b.c.d] and [64:ff9b:1::]. Does the filter check again after a redirect, and are login headers sent on to the new host?
 - Valid only if: Internal-only content or full response returned
 - False positive: Callback alone is often P4 or excluded
 
 ### SSRF-HEADLESS: Screenshot or PDF browser loads our page
 **REPORT** · P1-P3 (est) · run when: export or urlfetch found
-- Steps: Own page reports user agent and address; test file:, iframe to own host, redirect.
+- Steps: Own page reports user agent and address; test file:, iframe to own host, redirect. Picture too small to read: enlarge the frame with CSS and take parts. Plain http inside https is blocked: redirect our https page to http first
 - Valid only if: Local or internal content visible in own output
 - False positive: Only our page is fetched
 
@@ -1153,6 +1249,18 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: Answer changes with a field we may not read
 - False positive: Unknown field error
 
+### SSRF-PUSH: Push registration makes the server call our address
+**REPORT** · P2-P4 (est) · run when: api or mobile or webhook found
+- Steps: Find the call that registers a browser or phone for notifications (endpoint, proxyServer, pushUrl, gateway). Set it to our own listener on our own account, then cause one notification. Read what arrives: source address, headers, tokens. Internal addresses: see SSRF-IMPACT and the permission table.
+- Valid only if: The server itself calls an address we chose AND reaches something inside or sends a secret
+- False positive: Only real push services are accepted; the browser makes the call
+
+### INJ-SEARCHDSL: Sort or filter text goes straight to the search engine
+**REPORT** · P1-P3 (est) · run when: search or graphql found
+- Steps: Arguments named sort, sort_query, order, aggs, query_string, filter that take text or JSON. Send a normal sort, then a sort by an unknown field: an error that names Elasticsearch, OpenSearch or Solr is the clue. Proof without harm: two script sorts that differ only in the script (constant against document number) give two different orders. ⚠️ Script proof: permission table, code execution row. Nothing heavy: no loops.
+- Valid only if: Our script decides the order, or a hidden field changes the order of private records
+- False positive: Field list is fixed; both orders are the same
+
 ## Client side
 
 ### CLI-XSS: Reflected XSS
@@ -1163,19 +1271,19 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### CLI-XSS-STORED: Stored XSS
 **REPORT** · P2-P4 (VRT) · run when: saved input
-- Steps: Save as A, view as B and as admin. Blind payload to callback for support forms.
+- Steps: Save as A, view as B and as admin. Blind payload to callback for support forms. Tags are removed when saving? Save them as entities (&lt;img ...&gt;): a script that decodes and uses innerHTML brings them back. Short limits: look for a second field or a tag that loads the rest. Names, team names and avatars shown in menus count
 - Valid only if: runs for a user other than the author
 - False positive: Only the author sees it.
 
 ### CLI-XSS-DOM: DOM XSS
 **REPORT** · P3 (VRT) · run when: hash, query, postMessage
-- Steps: DOM Invader, or by hand: search the scripts for innerHTML, insertAdjacentHTML, document.write, eval, dangerouslySetInnerHTML and location = value; go back to the source (location.hash, search, postMessage, window.name, referrer, storage). Check the message origin test and the CSP.
+- Steps: DOM Invader, or by hand: search the scripts for innerHTML, insertAdjacentHTML, document.write, eval, dangerouslySetInnerHTML and location = value; go back to the source (location.hash, search, postMessage, window.name, referrer, storage). Check the message origin test and the CSP. Tool first: page addresses into bin/dom.py SCOPE (real browser; also --cookie for signed-in pages). It does not see flaws behind a click or a stored value
 - Valid only if: runs from a link or a hostile page
 - False positive: Payload typed into the console. Sink sits in a library and gets fixed text only. CSP stops it.
 
 ### CLI-REDIRECT: Open redirect
 **CHAIN** · P5 (H1-core) · run when: next, return, url
-- Steps: //evil, /\evil, @, encoded. Filter that blocks // and /\ : add a tab or line break, /%09/evil (browsers drop it). Then find what uses the value: location.href, location.assign and a server Location header leave the site; a router's replaceState or pushState cannot load another site by itself. Confirm in a real browser.
+- Steps: //evil, /\evil, @, encoded. Filter that blocks // and /\ : add a tab or line break, /%09/evil (browsers drop it). Then find what uses the value: location.href, location.assign and a server Location header leave the site; a router's replaceState or pushState cannot load another site by itself. Confirm in a real browser. Filter that cuts a prefix may cut it everywhere: /app/app.evil.example style, repeat the prefix (str_replace without a limit). bin/dom.py tests values that the page already uses
 - Valid only if: steals an OAuth code or token, or bypasses an SSRF filter
 - False positive: Alone: HackerOne lists it as ineligible. Passing the filter is no proof: the browser must really arrive at the other site.
 
@@ -1193,7 +1301,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### CLI-CLICKJACK: Clickjacking
 **SKIP** · P4-P5 (H1-core) · run when: sensitive one-click action
-- Steps: -
+- Steps: -. Middle-click (auxclick) actions are a newer variant; only with a harmful one-click action
 - Valid only if: one click does real damage
 - False positive: Missing header alone.
 
@@ -1217,13 +1325,13 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### CLI-POSTMSG: postMessage without a proper origin check
 **REPORT** · P2-P4 (est) · run when: js found
-- Steps: `List message listeners and targetOrigin '*'. Send from our own page; check what the handler does.`
+- Steps: `List message listeners and targetOrigin '*'. Send from our own page; check what the handler does. bin/dom.py lists listeners without an origin check. indexOf, startsWith and endsWith on the origin are no check`
 - Valid only if: Script, token or action from a foreign origin
 - False positive: Handler harmless or origin exact
 
 ### CLI-PROTO: Prototype pollution in the browser with a gadget
 **REPORT** · P2-P4 (est) · run when: js found
-- Steps: ?__proto__[x]=1, constructor.prototype, hash and JSON; confirm in console, then find a gadget with DOM Invader.
+- Steps: ?__proto__[x]=1, constructor.prototype, hash and JSON; confirm in console, then find a gadget with DOM Invader. bin/dom.py finds the pollution, not the gadget
 - Valid only if: Script runs or a check is bypassed
 - False positive: Pollution without gadget
 
@@ -1335,6 +1443,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: Script from A runs in B session
 - False positive: Uploads on another host; address value ignored
 
+### CLI-COOKIETOSS: A sister host lets a stranger set cookies for the whole domain
+**CHAIN** · P3-P4 (est) · run when: always
+- Steps: Open test tools (httpbin /cookies/set), user pages and injections on any sister host: set a harmless cookie with Domain=parent in our own browser. Which main pages then read it: login, language, cart, csrf pair? A cookie with a more exact path wins. Is its value written into the page (CLI-XSS)?
+- Valid only if: With that cookie a main page does something harmful to a victim: script, fixed session, blocked account
+- False positive: Cookie is only set: low alone; __Host- cookies cannot be replaced
+
 ## Cache
 
 ### CACHE-DECEPTION: Web cache deception
@@ -1441,7 +1555,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### HTTP-EDGEDEBUG: Debug or internal headers work from outside
 **CHAIN** · P3-P5 (est) · run when: any found
-- Steps: One request each: Pragma: akamai-x-get-extracted-values, akamai-x-get-cache-key; X-Envoy-Force-Trace. Compare with a plain request. No retry or timeout headers. TRACE (if answered): the echo may show an internal header that the front server adds; then try that header ourselves with 127.0.0.1.
+- Steps: One request each: Pragma: akamai-x-get-extracted-values, akamai-x-get-cache-key; X-Envoy-Force-Trace. Compare with a plain request. No retry or timeout headers. TRACE (if answered): the echo may show an internal header that the front server adds; then try that header ourselves with 127.0.0.1. X-Envoy-Force-Trace: 1 that adds a Request-Id header shows that Envoy trusts us as internal. Pragma: akamai-x-get-extracted-values shows Akamai variables. Never send the Envoy retry and timeout headers: they multiply load
 - Valid only if: Reply shows a secret or lets us pass a rule
 - False positive: Only cache names or timing
 
@@ -1450,6 +1564,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Steps: ASK FIRST unless the policy allows it. One HTTP/2 CONNECT to our own callback host, then to a name that cannot exist. Do not scan inside addresses.
 - Valid only if: The tunnel to our host opens through their server
 - False positive: 405, 400 or stream reset; 200 from a normal page without a tunnel
+
+### HTTP-TRAILER: Headers sent after the body are taken as real headers
+**REPORT** · P2-P4 (est) · run when: always
+- Steps: ⚠️ Smuggling row of the permission table. Own connection: a chunked request with one harmless trailer (X-Zq: 1, then X-Forwarded-For) against the same value as a normal header and against none. HTTP/2 and gRPC have trailers too.
+- Valid only if: A value the front server removes as a header works as a trailer
+- False positive: Trailer is ignored or refused
 
 ## Secrets
 
@@ -1519,6 +1639,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: It reveals a secret or an internal address that really opens
 - False positive: Author names and software versions only
 
+### SEC-LOGDATE: Log files with a date in the name hold live sessions
+**REPORT** · P1-P3 (est) · run when: always
+- Steps: A folder named log or logs answers 403 while its neighbour answers 404: ask for a few names of the last days, in the style of the app (logFile_DDMMYY.txt, app-YYYY-MM-DD.log, error_log). At most 30 names, first 3,000 bytes. ⚠️ Found tokens: do not use them; report that they are there.
+- Valid only if: A public log with session tokens, personal data or keys
+- False positive: Empty log; no private content
+
 ## DNS
 
 ### DNS-TAKEOVER: Subdomain takeover
@@ -1586,6 +1712,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Steps: Own machine and own rebinding name.
 - Valid only if: Web page reads local service
 - False positive: Host refused
+
+### DNS-PLACEHOLDER: Company mail goes to a made-up domain that anyone can own
+**REPORT** · P2-P4 (est) · run when: email found
+- Steps: Look at what our own deleted or anonymised account becomes, and at scripts and templates: deleted@..., noreply@..., test@..., customer+id@.... Is that domain owned by the company? whois only. ⚠️ Never register it without permission, and never collect mail.
+- Valid only if: The domain is free or owned by a stranger and real messages would go there
+- False positive: Domain belongs to the company or ends in .invalid, .example or .test
 
 ## Third-party tech
 
@@ -1747,11 +1879,17 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: Our own private data or a change comes back without any proof that we are the owner, and numbers can be guessed
 - False positive: It asks for email or login; status text without personal data; the model invented an answer (the made-up number also gets one)
 
+### AI-MAILID: Support assistant believes the sender of an e-mail or chat
+**REPORT** · P1-P3 (est) · run when: ai or email found
+- Steps: Two own accounts. Mail the assistant as A about B: B in From with our own Reply-To or Cc; two From addresses; a comment in the address, a(&email=b@host&)@host; B named only in the text. Ask for one harmless fact of B, then one harmless change. Chat transcript to e-mail: can we continue as the other address? Switch the channel after failed codes. ⚠️ Forms that reach staff: permission table. Never a real customer, never phone calls with a false number.
+- Valid only if: B's data reaches A, or B's record changes, in two fresh tests
+- False positive: Assistant answers with made-up data; asks for a code; mail is dropped
+
 ## API
 
 ### API-SPEC: Full API description reachable
 **CHAIN** · P5 (est) · run when: api found
-- Steps: swagger.json, openapi, v3/api-docs, .well-known, Postman, WSDL. Feed to bin/roles.py.
+- Steps: swagger.json, openapi, v3/api-docs, .well-known, Postman, WSDL. Feed to bin/roles.py. Then bin/spec.py for API-SPECGAP
 - Valid only if: Leads to an open route
 - False positive: Public documentation
 
@@ -1844,6 +1982,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Steps: Read webhook and integration settings as viewer; check masked values in JSON.
 - Valid only if: Secret returned to a low role
 - False positive: Masked
+
+### API-SPECGAP: Description asks for a login, the server does not
+**REPORT** · P1-P4 (est) · run when: api found
+- Steps: bin/spec.py SCOPE SPEC_URL. Compares every read in the OpenAPI or Swagger file with what a visitor really gets. Then the writes from writes-spec.txt by hand on our own records, first those without a login in the description.
+- Valid only if: Private data or a real change without the login that the description names
+- False positive: Public data with an old description
 
 ## Frameworks
 
@@ -1945,7 +2089,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### FW-PHP: PHP leftovers and debug
 **REPORT** · P2-P3 (est) · run when: php found
-- Steps: phpinfo, composer files, .php~, Adminer, XDebug header, array parameters.
+- Steps: phpinfo, composer files, .php~, Adminer, XDebug header, array parameters. PHP2Shell CVE-2026-109618 and -109619 (Oct 2026), fixed in 8.2.35, 8.3.36, 8.4.27, 8.5.12; 8.1 and older get no fix. Version check only: the public exploits work by crashing memory
 - Valid only if: Secret or open tool
 - False positive: Version only
 
@@ -1963,7 +2107,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### FW-IIS: IIS path confusion and HTTP/2 leak
 **REPORT** · P1-P2 (est) · run when: iis found
-- Steps: iis.py tells whether short names leak. If yes, list them by hand with `shortscan -c 1 URL` (slow, one site at a time), guess the full names and open them. Version and advisory only for 2026 memory bugs; short names, ::$INDEX_ALLOCATION, web.config path forms. iis2bleed CVE-2026-145705 (fixed 8 Dec 2026): never send range probes.
+- Steps: iis.py tells whether short names leak. If yes, list them by hand with `shortscan -c 1 URL` (slow, one site at a time), guess the full names and open them. Version and advisory only for 2026 memory bugs; short names, ::$INDEX_ALLOCATION, web.config path forms. iis2bleed CVE-2026-145705 (fixed 8 Dec 2026): never send range probes. NemesIIS CVE-2026-142748 (patch of 8 Dec 2026), ASP.NET with an old targetFramework: patch level only, ask the program
 - Valid only if: Source or refused file
 - False positive: Custom error
 
@@ -1997,11 +2141,17 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: Own file or callback proves the converter reads more than the picture
 - False positive: Re-encoded
 
+### FW-NEXTACTION: Next.js server action without its own login check
+**REPORT** · P1-P3 (est) · run when: nextjs found
+- Steps: Collect action ids: Next-Action header in the browser, createServerReference and hex words of 40 or more characters in /_next/static scripts. Copy a real request first to learn the argument form. Then call each READ action signed out and as a low role: POST to a page that uses it, header Next-Action: ID, body []. Actions that write: own records, permission table. Old ids die with each release: load the page again.
+- Valid only if: Private data comes back or a right is used that this role does not have
+- False positive: 404 or "Failed to find Server Action" is an old id, not a protection; action only returns public data
+
 ## Platforms
 
 ### CMS-DRUPAL: Drupal core, JSON:API, leftovers
 **REPORT** · P1-P3 (est) · run when: drupal found
-- Steps: CHANGELOG, /jsonapi, /core/install.php seen only, module versions; then intel. Installer takeover CVE-2026-132165 and -136716, JSON:API access CVE-2026-154269: version check only.
+- Steps: CHANGELOG, /jsonapi, /core/install.php seen only, module versions; then intel. Installer takeover CVE-2026-132165 and -136716, JSON:API access CVE-2026-154269: version check only. SQL injection without login CVE-2026-9082: PostgreSQL only, fixed in 10.4.10, 10.5.10, 10.6.9, 11.1.10, 11.2.12, 11.3.10. fail2install works by using up connections: that is a load attack, never test it
 - Valid only if: Unpublished content or proven vulnerable version
 - False positive: Public nodes
 
@@ -2191,7 +2341,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### DEV-ACTIONS: GitHub workflow runs outsiders' code with secrets
 **REPORT** · P1-P2 (est) · run when: github found
-- Steps: Read workflow files only: pull_request_target with checkout, untrusted text in run, unpinned reuse, cache sharing. Prove in our own copy.
+- Steps: Read workflow files only: pull_request_target with checkout, untrusted text in run, unpinned reuse, cache sharing. Prove in our own copy. Labels can be a lock too: who may set the label that starts a workflow with secrets?
 - Valid only if: Copy shows secrets reachable
 - False positive: Approval needed
 

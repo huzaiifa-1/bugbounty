@@ -40,3 +40,8 @@ General rules only: no program names here. Results by program are in `HISTORY.md
 15. First results of an attack script are often wrong in both directions: wrong role, ids out of range, a reused request id. Add a control before writing "safe".
 16. Test a program with exactly its own packages. A scanner installed beside it once brought a protection with it and hid a weakness.
 17. Measure the harm before naming it: a spreadsheet trick that looked like a memory attack stopped at 1 MB.
+18. Read the body of refusals. One of the best paid reports of 2026 was private data inside a "no access" answer.
+19. When one route refuses, ask its neighbours: comments, files, export, translate, old API. The check is often in one place only.
+20. Removal is not one test but three: after the removal, after the owner used the object again, and with every kind of key.
+21. Try the protecting field wrong AND left out. Code often checks only what it receives.
+22. Tools that were never tested fail on the day they are needed: the browser part from the system packages did not even start. Each new tool gets a vulnerable and a safe page in the lab.

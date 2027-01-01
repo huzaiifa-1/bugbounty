@@ -86,6 +86,9 @@ How far each step may go: the two dials and the permission table in TARGET.md. A
 ## Phase 3: Access control and business logic (first priority)
 OWASP A01, A06; API1, API3, API5, API6
 - [ ] AC0 `bin/roles.py` with the HAR of A, replayed as B, as a low role and signed out; then every line of writes.txt by hand 🔑
+- [ ] AC0a Read the body of every refusal (AC-ERRDATA); ask the neighbour routes of everything that was refused (AC-SIBLING) 🔑
+- [ ] AC0b `bin/after.py` save, remove B, check, let the owner use the object, check again; then old keys and sessions on every API family (AC-STALE, AC-REGAIN, AC-ORPHAN) 🔑
+- [ ] AC0c API description found: `bin/spec.py` (API-SPECGAP), then writes-spec.txt by hand
 - [ ] AC1 IDOR on read, write and delete for every object ID, account A against B 🔑
 - [ ] AC2 IDOR in less obvious places: exports, `.json` variants, attachments, notifications, search, websockets, batch and GraphQL node IDs 🔑
 - [ ] AC3 Cross-tenant access: swap org/workspace/project IDs, including deleted or archived ones 🔑
@@ -157,7 +160,7 @@ OWASP A05, A08, A10; API7
 ## Phase 6: Client-side
 - [ ] CS1 Reflected XSS in each context, with a real CSP check
 - [ ] CS2 Stored XSS, above all where staff or other tenants view it; blind XSS 📡
-- [ ] CS3 DOM XSS: sources to sinks, postMessage handlers, prototype pollution, client-side path traversal
+- [ ] CS3 `bin/dom.py` on the main pages, signed out and with --cookie; then by hand DOM XSS: sources to sinks, postMessage handlers, prototype pollution, client-side path traversal
 - [ ] CS4 CSRF on state changes: SameSite gaps, JSON as text/plain, method switch, token not bound to session
 - [ ] CS5 CORS: reflected origin with credentials, null origin, regex slips; needs sensitive data to matter
 - [ ] CS6 Open redirect: chain it to OAuth or token theft before reporting
@@ -314,4 +317,9 @@ OWASP Mobile Top 10 2024: MO1-MO8 (M7 binary protections is P5 on Bugcrowd: log 
 - PortSwigger top 10 techniques of 2025 https://portswigger.net/research/top-10-web-hacking-techniques-of-2025
 - HTTP Terminator, 2026 https://portswigger.net/research/can-ai-do-novel-security-research
 - Next.js Dec 2026 release https://nextjs.org/blog/december-2026-security-release
+- Intigriti Bug Bytes 232-243 (all of 2026) https://www.intigriti.com/researchers/blog/bug-bytes
+- Bugcrowd rating list 1.19.1 https://github.com/bugcrowd/vulnerability-rating-taxonomy
+- HackerOne Security Research Report 2026 https://www.hackerone.com/report
+- Intigriti, hacking AI customer service agents https://www.intigriti.com/researchers/blog/hacking-tools/hacking-ai-customer-service-agents
+- PortSwigger, Pwned as intended, 2026 https://portswigger.net/research/pwned-as-intended
 - HackerOne Code of Conduct https://www.hackerone.com/policies/code-of-conduct
