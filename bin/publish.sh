@@ -32,4 +32,6 @@ gitleaks git --staged --no-banner --redact -l error . > /tmp/gl.$$ 2>&1 || { cat
 [ "$M" = --check ] && { git diff --cached --stat | tail -1; exit 0; }
 git diff --cached --quiet && echo "nothing new to save" || git commit -q -m "$M" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" || exit 1
 git remote get-url origin > /dev/null 2>&1 || { echo "saved on this computer only: GitHub is not connected yet"; exit 0; }
-git push -q -u origin HEAD && echo "sent to GitHub: $(git rev-parse --short HEAD)"
+export PATH="$HOME/.local/bin:$PATH"  # the GitHub sign-in of the gh program is used; no password is stored here
+for i in 1 2 3; do timeout 60 git -c credential.helper= -c credential.helper='!gh auth git-credential' push -q -u origin HEAD && { echo "sent to GitHub: $(git rev-parse --short HEAD)"; exit 0; }; sleep 5; done
+echo "NOT sent: saved on this computer, run this again when GitHub can be reached"; exit 1
