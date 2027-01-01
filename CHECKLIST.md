@@ -97,8 +97,8 @@ OWASP A07, A04; API2
 - [ ] AU11 Default credentials on in-scope panels ⚠️ only if the policy allows; no brute force or stuffing
 - [ ] AU13 Session set, with Burp Repeater and two browsers: SESS-PWCHANGE, SESS-FIXATION, SESS-COOKIE-EDIT 🔑
 - [ ] AU14 Signup set: AUTH-DUP, AUTH-IDN, AUTH-PRE, AUTH-VERIFY 🔑
-- [ ] AU15 Reset set: AUTH-RESET-HOST, -BIND, -REUSE, -LEAK 🔑
-- [ ] AU16 SSO set: OAUTH-REDIRECT, -STATE, -EMAIL, -UNLINK, AUTH-SAML, AUTH-SCIM 🔑
+- [ ] AU15 Reset set: AUTH-RESET-HOST, -BIND, -REUSE, -LEAK, AUTH-RACETOKEN, AUTH-PWUSER 🔑
+- [ ] AU16 SSO set: OAUTH-REDIRECT, -STATE, -EMAIL, -UNLINK, -POSTID, AUTH-SAML, AUTH-SCIM 🔑
 - [ ] AU12 Passkeys / WebAuthn: challenge reuse, origin check, adding a key without re-auth
 - [ ] AU17 Session, cookie and token hand-over routes: is the callback host limited to one exact host? A whole-domain allowlist plus one dangling subdomain leaks sessions (AUTH-MINT, DNS-DANGLING)
 
@@ -127,6 +127,7 @@ OWASP A05, A08, A10; API7
 - [ ] IN18 Argument injection in tools that run on your input (INJ-ARG) 📡
 - [ ] IN19 Same parameter, other format: query, form, JSON, multipart, XML; other API version; mobile host. Filters often cover only one
 - [ ] IN20 CRLF into the upstream request (INJ-CRLF-DESYNC) ⚠️ ask first, non-completing probe only
+- [ ] IN21 Our value inside the server's own request or XML: INJ-SSPP, INJ-XINCLUDE
 
 ## Phase 6: Client-side
 - [ ] CS1 Reflected XSS in each context, with a real CSP check

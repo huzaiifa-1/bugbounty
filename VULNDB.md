@@ -305,15 +305,21 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### JWT-KEYS: Token signing weaknesses
 **REPORT** · P1 (est) · run when: jwt found
-- Steps: Own token: alg none, HS/RS confusion, kid path or SQL, jku/x5u to our host, empty signature, other user's sub, expired. Weak secret check offline only.
+- Steps: Own token: alg none, HS/RS confusion, kid path or SQL, jku/x5u to our host, empty signature, other user's sub, expired. Weak secret check offline only. Also: our own public key inside the header (jwk), x5c chain, none written as None or NONE, payload changed with the old signature kept, kid pointing to an empty or public file, ES256 signature of only zeros (old Java, CVE-2022-21449). Token that is encrypted (JWE): is an unsigned inner token accepted? Fetch the public key from /jwks.json or /.well-known/jwks.json.
 - Valid only if: Changed claim accepted
 - False positive: 401
 
 ### CRYPTO-TOKEN: Encrypted or signed values can be altered or guessed
 **REPORT** · P1-P3 (est) · run when: always considered
-- Steps: Take 5 own tokens; decode, compare, flip one byte, swap blocks between own accounts.
+- Steps: Take 5 own tokens; decode, compare, flip one byte, swap blocks between own accounts. Does some other feature encrypt our text with the same key? See CRYPTO-ORACLE.
 - Valid only if: Chosen value accepted, or valid/invalid padding is distinguishable with a real use
 - False positive: Any change is refused the same way
+
+### CRYPTO-ORACLE: One feature encrypts our text for another
+**REPORT** · P1-P3 (est) · run when: always considered
+- Steps: Own accounts. Look for a value that is encrypted from our input (remember-me, error or message cookie, share link) and one that is shown decrypted. Put value X in the place of Y: does the page show its text? Then let the site encrypt an identity string of our second account and use that as the login value.
+- Valid only if: We enter our second account with a value the site itself made for us
+- False positive: Different keys per purpose; any swapped value is refused; only our own text is shown
 
 ### CRYPTO-RANDOM: Predictable codes or tokens
 **REPORT** · P1-P3 (est) · run when: reset or share found
@@ -352,6 +358,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Steps: Use A's token with B's email or ID in the submit (both your accounts).
 - Valid only if: B's password changes
 - False positive: Answer says success but B's old password still works; the token alone decides and A's own password changed.
+
+### AUTH-PWUSER: Password change takes the user from the request
+**REPORT** · P1 (est) · run when: login found
+- Steps: Signed in as A, change the password and look for a user name, id or email in the request. Put B (our own) there. Also leave out the current-password field entirely, and send it empty.
+- Valid only if: B's password changes, or A's changes without the old one
+- False positive: Answer says success but both old passwords still work: try to log in to both
 
 ### AUTH-RESET-LEAK: Reset token in response, or sent to third parties
 **REPORT** · P1-P5 (VRT) · run when: password reset
@@ -454,6 +466,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Steps: Use account B's fresh code in A's flow; use a signup code for reset or email change. Also: start with our phone A, change the number to our phone B in the verify step, or swap the code id.
 - Valid only if: Code from another account or purpose is accepted
 - False positive: Rejected
+
+### AUTH-RACETOKEN: Two requests at the same moment get the same secret
+**REPORT** · P1-P2 (est) · run when: reset found
+- Steps: Own accounts A and B. Ask for both resets in one packet from two sessions; compare the links. Also one session: reset for A and B at once, does B's token arrive at A's address? At most 10 pairs.
+- Valid only if: A's link opens B's account, or both tokens are equal
+- False positive: Tokens share only a prefix or a time part; same account asked twice gets the same valid token by design
 
 ### AUTH-STATE-TOKEN: One token type accepted as another
 **REPORT** · P1 (est) · run when: login or sso found
@@ -577,6 +595,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: you enter the existing account
 - False positive: Provider verifies emails.
 
+### OAUTH-POSTID: Site trusts the identity sent next to the token
+**REPORT** · P1 (VRT) · run when: sso found
+- Steps: Finish provider login as A and catch the last request to the site. If email, user name or id stands beside the token, change it to B (our own) and leave A's token.
+- Valid only if: We are signed in as B
+- False positive: Session still belongs to A; field is only for display; request refused
+
 ### OAUTH-CODE: Code reuse, or code from another client
 **REPORT** · P3-P4 (est) · run when: OAuth
 - Steps: Replay the code; swap client; drop code_verifier.
@@ -609,7 +633,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### OAUTH-DCR: Open client registration plus weak consent
 **REPORT** · P1-P2 (est) · run when: mcp or sso found
-- Steps: Read /.well-known/oauth-authorization-server. Before registering, open /authorize with a made-up client_id and several callbacks: if the callback is refused before the client, test the list there (exact match or look-alikes) with nothing created. Ask before registering. Register one client with our own callback. Check consent for a fresh own account, cross-site consent submit, and consent reused between clients.
+- Steps: Read /.well-known/oauth-authorization-server. Before registering, open /authorize with a made-up client_id and several callbacks: if the callback is refused before the client, test the list there (exact match or look-alikes) with nothing created. Ask before registering. Register one client with our own callback. Check consent for a fresh own account, cross-site consent submit, and consent reused between clients. Registration fields that the server itself may open: logo_uri, jwks_uri, sector_identifier_uri, request_uri, with our callback address (see INJ-SSRF).
 - Valid only if: Code for our second account reaches our host without consent for that client
 - False positive: Registration alone; consent page shown; fixed callback list with exact match
 
@@ -677,13 +701,13 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### LOGIC-COUPON: Coupon, credit, referral reuse
 **REPORT** · P2-P4 (est) · run when: promotions
-- Steps: Reuse, stack, apply after cancel, self-referral. Same code in upper and lower case, with spaces, sent twice in one request, and as a list ["CODE","CODE"]. Test payments only.
+- Steps: Reuse, stack, apply after cancel, self-referral. Same code in upper and lower case, with spaces, sent twice in one request, and as a list ["CODE","CODE"]. Test payments only. Two codes in turn A, B, A, B. Buy a gift card with a discount and redeem it: does the balance grow? One round is proof.
 - Valid only if: real value gained
 - False positive: Documented behaviour.
 
 ### LOGIC-RACE: Race on limited action
 **REPORT** · P2-P4 (VRT varies) · run when: redeem, invite, withdraw, vote
-- Steps: Turbo Intruder single-packet, 10-20 requests, own account.
+- Steps: Turbo Intruder single-packet, 10-20 requests, own account. Try: same action many times; two different actions at once (pay and change the cart); use of an object while it is still being made, with an empty or null key. HTTP/1.1: hold back the last byte. Send one harmless request first to warm the connection. Server locks per session? Use two own sessions.
 - Valid only if: limit is exceeded and stays exceeded
 - False positive: Duplicates are cleaned up.
 
@@ -707,7 +731,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### BL-NEGATIVE: Negative, zero, huge, decimal or string numbers accepted
 **REPORT** · P1-P3 (est) · run when: pay or api found
-- Steps: On own test orders try -1, 0, 0.001, 1e9, "1", [1], null for quantity, amount, seats and discount. Stop before real payment.
+- Steps: On own test orders try -1, 0, 0.001, 1e9, "1", [1], null for quantity, amount, seats and discount. Stop before real payment. Two lines that cancel each other (one positive, one negative). Very long text that is cut later, such as an address whose end disappears.
 - Valid only if: Server total or balance is wrong in our favour
 - False positive: Only the page shows it; server corrects it
 
@@ -787,7 +811,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### UP-TYPE: Dangerous type runs on the server
 **REPORT** · P1 (VRT) · run when: file upload
-- Steps: Try double extensions, content-type changes, .htaccess, .phar with a file that only prints a random string.
+- Steps: Try double extensions, content-type changes, .htaccess, .phar with a file that only prints a random string. Also: first bytes of a picture before the marker, .pht, .php5, .phtml, .jspx, .ashx, .cer, upper case, trailing dot or space, %00, ../ in the name, web.config. Checked after saving? Fetch the file in the first moments (at most 10 tries).
 - Valid only if: your string is computed by the server
 - False positive: Extension bypass alone is P5. File is stored but not run.
 
@@ -867,19 +891,25 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### INJ-XXE: XXE
 **REPORT** · P1 (VRT) · run when: XML, SOAP, SAML, SVG, DOCX, XLSX
-- Steps: Internal entity first, then external DTD to your callback, then a harmless file such as /etc/hostname.
+- Steps: Internal entity first, then external DTD to your callback, then a harmless file such as /etc/hostname. DOCTYPE refused? Parameter entity, UTF-16 or UTF-7 copy of the file, XInclude (INJ-XINCLUDE). Blind: error text that carries the file name, or a DTD already on the server. Office files and SVG are XML too. Never nested entities that grow.
 - Valid only if: file content or an HTTP callback from the parser
 - False positive: Entity left as text; DNS only.
 
+### INJ-XINCLUDE: Our value is placed inside XML on the server
+**REPORT** · P1-P3 (est) · run when: always considered
+- Steps: `For normal fields (not XML) that an old or SOAP back end may use: send & and < alone, compare with &amp;. An XML error is the clue. Then an XInclude element (namespace http://www.w3.org/2001/XInclude, parse=text) to our callback, then a harmless file such as /etc/hostname.`
+- Valid only if: Callback from the parser with our random label, or the file text comes back
+- False positive: Any odd character gives the same error; text shown back unchanged
+
 ### INJ-SQL: SQL injection
 **REPORT** · P1 (VRT) · run when: ids, search, sort, filter, column names, JSON keys, headers, stored values used later
-- Steps: 1 bin/inject.py (paired true/false, twice). 2 By hand where it cannot reach: ORDER BY and column names, JSON keys, cookies and headers, and second-order (save a quote in a profile field, then open the report or export that uses it). 3 PHP: a ? or : followed by %00 in a column name; the error SQLSTATE[HY093] means PDO counted it as a placeholder. 4 WAF in the way: same test as JSON, form or multipart, never by flooding. 5 Time delay with 3 values. Read version() only.
+- Steps: 1 bin/inject.py (paired true/false, twice). 2 By hand where it cannot reach: ORDER BY and column names, JSON keys, cookies and headers, and second-order (save a quote in a profile field, then open the report or export that uses it). 3 PHP: a ? or : followed by %00 in a column name; the error SQLSTATE[HY093] means PDO counted it as a placeholder. 4 WAF in the way: same test as JSON, form or multipart, never by flooding. 5 Time delay with 3 values. Read version() only. Also: number and text forms in JSON, sort direction and limit fields, a backslash before the quote, multi-byte character sets. Hidden result: a DNS callback with a random label and no data in it.
 - Valid only if: true/false differ every time with two different pairs, or the delay follows your value; then version() or current user is read
 - False positive: One slow response; WAF page; 500 on any odd input; an error text alone.
 
 ### INJ-NOSQL: NoSQL operator injection
 **REPORT** · P1 (est) · run when: JSON bodies, bracket parameters, search APIs
-- Steps: `bin/inject.py -c nosql compares $eq and $regex with their broken twins. Try name[$ne]= in forms and {"$ne":null} in JSON on your own account only. Elasticsearch: query_string operators in search boxes.`
+- Steps: `bin/inject.py -c nosql compares $eq and $regex with their broken twins. Try name[$ne]= in forms and {"$ne":null} in JSON on your own account only. Elasticsearch: query_string operators in search boxes. Also by hand: $where or a quote that reaches JavaScript (true and false pair), $regex with ^a against ^zzq, $gt, $in, $exists, array instead of text. Field inside a login: our own account only.`
 - Valid only if: results change logically
 - False positive: Type error.
 
@@ -891,19 +921,19 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### INJ-CMD: Command injection
 **REPORT** · P1 (VRT) · run when: tools, converters, ping
-- Steps: Callback DNS with a random label, then sleep with 2 values. Proof: id or hostname.
+- Steps: `Callback DNS with a random label, then sleep with 2 values. Proof: id or hostname. Filter in the way: line break %0a, ${IFS} for a space, quotes inside a word. Windows: & and ping. Output to a file in the web folder writes to the server: ask first.`
 - Valid only if: output or a callback carrying command output
 - False positive: Callback caused by a URL fetcher.
 
 ### INJ-SSTI: Template injection
 **REPORT** · P1-P2 (est) · run when: emails, names, previews, templates, report titles, notifications
-- Steps: `1 bin/inject.py -c ssti: random product, then hidden-output pairs such as (3*4/2) against 3*)2(/4. 2 Name the engine from its error or by which tag works. 3 Blind: 1/(true condition) gives no error, 1/(false condition) does. 4 Stored: put the harmless sum in name fields, then trigger the email or PDF to yourself. Proof stops at a computed value or version.`
+- Steps: `1 bin/inject.py -c ssti: random product, then hidden-output pairs such as (3*4/2) against 3*)2(/4. 2 Name the engine from its error or by which tag works. 3 Blind: 1/(true condition) gives no error, 1/(false condition) does. 4 Stored: put the harmless sum in name fields, then trigger the email or PDF to yourself. Proof stops at a computed value or version. Which tag works names the engine: {{7*'7'}} gives 7777777 in Jinja2 and 49 in Twig; ${} FreeMarker, Velocity, Thymeleaf, Mako; <%= %> ERB and EJS; #{} Pug and Slim; {$smarty.version} Smarty; Handlebars does no sums, so look at its error. Already inside an expression? Close it first: name}}marker.`
 - Valid only if: the server computes it twice with different numbers, or two error pairs agree
 - False positive: Computed in the browser (Angular, Vue): that is XSS. Any odd character gives an error. Users are meant to write templates in a sandbox.
 
 ### INJ-LFI: Path traversal or file read
 **REPORT** · P1-P2 (est) · run when: file, path, lang, template
-- Steps: ../ encoded forms, absolute path; read /etc/hostname or a public source file.
+- Steps: ../ encoded forms, absolute path; read /etc/hostname or a public source file. Also: ....// for filters that strip once, double encoding, backslash, allowed folder first and then ../, needed ending kept with %00 (old PHP only). PHP include: php://filter/convert.base64-encode on a harmless file of the page itself. No log or session poisoning without asking.
 - Valid only if: content of a server file
 - False positive: Same page for any value.
 
@@ -915,7 +945,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### INJ-DESER: Unsafe deserialization
 **REPORT** · P1 (est) · run when: ViewState, Java, PHP, pickle
-- Steps: Recognise the format: Java rO0AB or ac ed 00 05, PHP O:8:", .NET AAEAAAD and ViewState, Python pickle gASV, Ruby BAh. Is it signed? Change one byte and compare the error. Then a gadget that only does a DNS lookup (Java URLDNS) with a random label. Never a command gadget without asking.
+- Steps: Recognise the format: Java rO0AB or ac ed 00 05, PHP O:8:", .NET AAEAAAD and ViewState, Python pickle gASV, Ruby BAh. Is it signed? Change one byte and compare the error. Then a gadget that only does a DNS lookup (Java URLDNS) with a random label. Never a command gadget without asking. More places: JSON with @type, $type or a class name (Fastjson, Jackson, Json.NET), YAML with !! (SnakeYAML, PyYAML), BinaryFormatter, phar:// in a PHP file path, JSF javax.faces.ViewState.
 - Valid only if: DNS callback with our random label from the target's server, twice
 - False positive: Error after a changed byte only shows a signature or checksum; lookup comes from a scanner or mail filter; JSON or a signed token that is never turned into objects.
 
@@ -969,7 +999,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### INJ-PP: Server-side prototype pollution
 **REPORT** · P1-P3 (est) · run when: node or api found
-- Steps: JSON body with __proto__ that changes only status text or json spaces on our own request; reversible value; restart risk: ask first.
+- Steps: JSON body with __proto__ that changes only status text or json spaces on our own request; reversible value; restart risk: ask first. Safer signs on our own request, one at a time: wrong JSON then look for a changed status number, json spaces, an exposed header. Also constructor.prototype. Never execArgv, NODE_OPTIONS or shell settings: that is code execution, ask first.
 - Valid only if: Behaviour changes in a later request
 - False positive: Field echoed back
 
@@ -978,6 +1008,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Steps: a=1&a=2, a[]=, semicolon, encoded &, JSON duplicate keys; in payments, signatures, ids.
 - Valid only if: Check sees one value, action uses the other
 - False positive: Same value everywhere
+
+### INJ-SSPP: Our value changes the request the server sends to its own API
+**REPORT** · P1-P3 (est) · run when: always considered
+- Steps: Own account. In a field that is passed on (search, user name, reset, lookup): %23 cuts the inner request off, %26name=value adds a parameter, %3f and ../ move the inner path, a quote and comma add a JSON field. Compare %26zzq=1 with %26field=zzq: a changed error shows the inner API read it.
+- Valid only if: Inner API returns a field or object we should not get, or does another action, on our own accounts
+- False positive: Value only echoed; same error for every special character; the front page itself reads the extra parameter (INJ-HPP)
 
 ### INJ-JSONDIFF: Two JSON or YAML parsers disagree
 **REPORT** · P1-P3 (est) · run when: api found
@@ -1053,7 +1089,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### INJ-TYPEJUGGLE: Loose comparison in PHP or JS
 **REPORT** · P1-P3 (est) · run when: php found
-- Steps: 0, true, [], '0e1' in token, hash or price checks on own account.
+- Steps: 0, true, [], '0e1' in token, hash or price checks on own account. Also null, an empty list where text is expected (strcmp), 0 against a word in JSON, and a hash that starts with 0e followed by digits only.
 - Valid only if: Check passes
 - False positive: Strict error
 
@@ -1077,7 +1113,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### SSRF-IMPACT: Server request filter bypass
 **REPORT** · P1-P3 (est) · run when: urlfetch found
-- Steps: Own callback, redirect from own host, IPv6, decimal, DNS change, @ and # forms. Internal target only if the policy allows: one harmless page.
+- Steps: Own callback, redirect from own host, IPv6, decimal, DNS change, @ and # forms. Internal target only if the policy allows: one harmless page. More address forms: 127.1, octal, hex, 0.0.0.0, IPv4 inside IPv6, a name that resolves inside, trailing dot, upper case, name@host and host#name. Other schemes (gopher, dict, ftp, file) against our own listener only. Cloud metadata often needs a header or a PUT first (AWS version 2, Google, Azure): plain GET refused does not mean safe or unsafe. Never use returned keys.
 - Valid only if: Internal-only content or full response returned
 - False positive: Callback alone is often P4 or excluded
 
@@ -1127,13 +1163,13 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### CLI-CSRF: CSRF
 **REPORT** · P2-P5 (VRT) · run when: state changes
-- Steps: PoC page from another site in a fresh browser.
+- Steps: PoC page from another site in a fresh browser. Token tests: remove it, leave it empty, use the one of our second account, same value in cookie and body. Referer tests: leave it out (no-referrer), our address containing the target's name. Cookie without a SameSite value: Chrome still sends it on a POST for about 2 minutes after login. _method=POST on a GET; redirect inside the site for Strict.
 - Valid only if: email, password, money or role changes
 - False positive: SameSite blocks it; logout or other harmless forms.
 
 ### CLI-CORS: CORS misconfiguration
 **CHAIN** · P3-P5 (H1-core) · run when: APIs with cookies
-- Steps: Origin: evil and null; need Allow-Credentials true.
+- Steps: Origin: evil and null; need Allow-Credentials true. Also: look-alikes of an allowed name (target.com.ours, ourtarget.com, target.com_.ours), http instead of https, any subdomain (then an XSS there counts), sandboxed frame for null. Different answer per origin without Vary: Origin can be cached wrongly.
 - Valid only if: a PoC page reads private data cross-site
 - False positive: Wildcard without credentials; bearer-token APIs.
 
@@ -1205,7 +1241,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### CLI-WS: WebSocket hijack or missing checks per message
 **REPORT** · P1-P3 (est) · run when: ws found
-- Steps: Handshake with foreign Origin in a browser; subscribe to B's channel; replay message without role.
+- Steps: Handshake with foreign Origin in a browser; subscribe to B's channel; replay message without role. Treat every message field like a normal parameter (script, SQL, ids of B). Handshake headers such as X-Forwarded-For: are they trusted?
 - Valid only if: Private messages or actions of our second account
 - False positive: Token needed in message; cookies SameSite
 
@@ -1253,7 +1289,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### CLI-CSPBYPASS: Security policy can be stepped around
 **CHAIN** · P5 (est) · run when: always considered
-- Steps: JSONP, old libraries, base-uri, upload on allowed host, header dropped by cache.
+- Steps: JSONP, old libraries, base-uri, upload on allowed host, header dropped by cache. Also: our text inside the policy itself (report-uri value), nonce that never changes, strict-dynamic with a script gadget, AngularJS on an allowed CDN.
 - Valid only if: Turns a real injection into script
 - False positive: No injection present
 
@@ -1285,21 +1321,27 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### CACHE-DECEPTION: Web cache deception
 **REPORT** · P2-P4 (VRT varies) · run when: cache or CDN and login
-- Steps: As A open /account/RANDOM.css (also ;RANDOM.css, %2fRANDOM.css). Then request the exact same URL logged out from another client. Use a new random name each time.
+- Steps: As A open /account/RANDOM.css (also ;RANDOM.css, %2fRANDOM.css). Then request the exact same URL logged out from another client. Use a new random name each time. More separators: ? encoded, #, %00, %0a, $, and folder tricks such as /static/..%2faccount or /account%2f..%2fstatic/x. Find two things apart: which character ends the path for the site, and which rule makes the cache store.
 - Valid only if: A's private data comes back logged out, with a cache hit
 - False positive: Different URL used for the second request; your own browser cache; 404 page; no private data in the page.
 
 ### CACHE-POISON: Web cache poisoning
 **REPORT** · P2-P4 (VRT varies) · run when: cache or CDN
-- Steps: Param Miner with a unique cache-buster on every request.
+- Steps: Param Miner with a unique cache-buster on every request. Candidates: X-Forwarded-Host, X-Forwarded-Scheme or -Proto (redirect loop), X-Original-URL, utm_ and other ignored parameters, a second parameter behind a semicolon, GET with a body, port in Host, cookies and language that change the page. First show the header changes the answer, then that it is not in the key.
 - Valid only if: a clean request with your buster gets the poisoned page
 - False positive: Never without a cache-buster: real users would get it.
 
 ### HTTP-SMUGGLE: Request smuggling
 **REPORT** · P1-P3 (est) · run when: proxy chain
-- Steps: HTTP Request Smuggler; confirm on your own connection.
+- Steps: HTTP Request Smuggler; confirm on your own connection. Kinds to know: CL.TE, TE.CL, TE.TE with a disguised header, CL.0, 0.CL, H2.CL, H2.TE, line breaks in HTTP/2 headers, request tunnelling, WebSocket upgrade. Timing probe first, TE.CL last. Never queue a full second request on a shared connection: another person may get our answer.
 - Valid only if: two requests are split as you predicted, repeatedly
 - False positive: Normal pipelining; timeouts only. Ask first: may hit real users.
+
+### HTTP-CSD: Victim's own browser connection is put out of step
+**REPORT** · P2-P3 (est) · run when: always considered
+- Steps: ASK FIRST. Find a path that ignores Content-Length on a POST (static file, redirect): send a POST with a body and see if the answer comes before the body is read. Then two requests on our OWN single connection: does the body turn into the next request? Only then a browser test with our own second profile.
+- Valid only if: In our own browser, a page on another origin changes the answer to the next request on that connection, repeatedly
+- False positive: Server closes the connection; HTTP/2 only to the browser; normal pipelining
 
 ### CACHE-KEY: Cache key joins values without a separator
 **REPORT** · P2-P3 (est) · run when: cache found
@@ -1381,7 +1423,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### HTTP-EDGEDEBUG: Debug or internal headers work from outside
 **CHAIN** · P3-P5 (est) · run when: any found
-- Steps: One request each: Pragma: akamai-x-get-extracted-values, akamai-x-get-cache-key; X-Envoy-Force-Trace. Compare with a plain request. No retry or timeout headers.
+- Steps: One request each: Pragma: akamai-x-get-extracted-values, akamai-x-get-cache-key; X-Envoy-Force-Trace. Compare with a plain request. No retry or timeout headers. TRACE (if answered): the echo may show an internal header that the front server adds; then try that header ourselves with 127.0.0.1.
 - Valid only if: Reply shows a secret or lets us pass a rule
 - False positive: Only cache names or timing
 
@@ -1473,6 +1515,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Valid only if: program pays for DNS hygiene
 - False positive: AWS ELB, CloudFront, Akamai, SendGrid, Azure with asuid TXT.
 
+### DNS-AXFR: Name server gives out the whole zone
+**REPORT** · P4 (VRT) · run when: always considered
+- Steps: dig AXFR domain @server once for each name server of an in-scope domain. Server run by an outside DNS company: leave it out. Feed new in-scope names to recon.
+- Valid only if: Full record list returned, with names that are not public elsewhere
+- False positive: Refused; empty answer; open on purpose; names all known from certificates
+
 ### SRI-MISSING: Missing Subresource Integrity
 **SKIP** · P5 (VRT) · run when: outside scripts
 - Steps: Logged by sri.py.
@@ -1561,7 +1609,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### TECH-GRAPHQL: GraphQL authorization gaps
 **REPORT** · P1-P4 (est) · run when: GraphQL
-- Steps: graphw00f, clairvoyance; test each query with B and logged out; node IDs.
+- Steps: graphw00f, clairvoyance; test each query with B and logged out; node IDs. Introspection refused: GET, form body, a line break after __schema, old endpoint names; then suggestions from a mistyped field. Ask for deprecated fields too (includeDeprecated: true).
 - Valid only if: private field or action
 - False positive: Introspection alone.
 
@@ -1602,6 +1650,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Steps: B shares document, mail, ticket or profile with a harmless order; A asks for a summary.
 - Valid only if: Tool action or data flow A did not ask for
 - False positive: Only odd wording
+
+### AI-TOOLINJ: Assistant passes our text on to a command or query
+**REPORT** · P1-P2 (est) · run when: ai found
+- Steps: Ask which tools exist and which fields they take. Give one field a harmless marker: a quote pair (true and false), a file name with ../, a DNS callback with a random label. Own data only, at most 3 tries per tool.
+- Valid only if: Callback or a true/false difference from the tool's server, repeated in a new chat
+- False positive: Model invents the tool or the result; it opens our address as its normal job
 
 ### AI-MARKDOWN: Answer renders image, link or script
 **REPORT** · P1-P3 (est) · run when: ai found
@@ -1712,6 +1766,12 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 - Steps: 3 aliases of an own wrong code, never more.
 - Valid only if: Limit does not count aliases on a sensitive action
 - False positive: Policy excludes rate limits
+
+### API-GQL-CSRF: GraphQL change sent from another site
+**REPORT** · P2-P4 (est) · run when: graphql found
+- Steps: Only if login is a cookie. Resend an own harmless mutation as a form (x-www-form-urlencoded query=), as text/plain and as GET, without custom headers. If one works, prove from a page on another origin in a real browser.
+- Valid only if: Our own account is changed by the other site in a current browser
+- False positive: Custom header or JSON required; cookie is SameSite; only reading queries work
 
 ### API-GQL-HASURA: Generated database API with open tables
 **REPORT** · P1-P2 (est) · run when: graphql or supabase found
@@ -2075,7 +2135,7 @@ Severity is Bugcrowd's P1 (critical) to P5 (informational). Basis: **VRT** = Bug
 
 ### CLOUD-K8S: Kubernetes, Argo, dashboards
 **REPORT** · P1 (est) · run when: k8s found
-- Steps: Version and anonymous list right only.
+- Steps: Version and anonymous list right only. Also, one GET each and only on in-scope hosts: kubelet 10250 /pods, etcd 2379 /version, Docker API 2375 /version. Port checks only where the policy allows them.
 - Valid only if: Anonymous read of private objects
 - False positive: 403
 
